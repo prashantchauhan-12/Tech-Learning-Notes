@@ -1,0 +1,1716 @@
+# System Design (HLD) — Complete Master Notes
+
+> **Sources Combined:**
+> 1. Full 9h 33m+ transcript ([hld.txt](file:///c:/Users/prash/Desktop/placement%20prep/hld.txt)) — all **62 chapters** (`00:00:00` – `09:33:23`).
+> 2. [System Design - Complete Notes (60 Topics).md](file:///c:/Users/prash/Desktop/placement%20prep/System%20Design%20-%20Complete%20Notes%20(60%20Topics).md) — merged all technical clarifications, engineering corrections, formulas, pseudocode, and the Interview Quick-Revision Appendix.
+>
+> **How each topic is structured:** Concept & Intuition -> Real-World Analogies & Examples -> How It Works (Step-by-Step + Diagrams/Code) -> Trade-Offs & Pitfalls -> Interview Tips.
+
+---
+
+## Master Table of Contents
+
+- **Module 1: System Design & Architecture Fundamentals**
+  1. [00:00:00 — What is System Design?](#1-what-is-system-design-000000)
+  2. [00:03:32 — HLD vs LLD](#2-hld-vs-lld-000332)
+  3. [00:27:07 — Functional & Non-Functional Requirements](#3-functional--non-functional-requirements-002707)
+  4. [00:40:27 — Client-Server Architecture](#4-client-server-architecture-004027)
+  5. [00:54:24 — Monolith vs Microservices](#5-monolith-vs-microservices-005424)
+- **Module 2: Internet, Networking & API Communication Protocols**
+  6. [01:13:05 — How Internet Works?](#6-how-internet-works-011305)
+  7. [01:16:08 — What is DNS?](#7-what-is-dns-011608)
+  8. [01:31:42 — HTTP vs HTTPS](#8-http-vs-https-013142)
+  9. [01:51:57 — REST API](#9-rest-api-015157)
+  10. [02:08:40 — WebSockets](#10-websockets-020840)
+  11. [02:21:36 — gRPC](#11-grpc-022136)
+  12. [02:31:56 — GraphQL](#12-graphql-023156)
+- **Module 3: Scalability, Traffic Routing & Infrastructure**
+  13. [02:41:55 — Scaling (Vertical vs Horizontal)](#13-scaling-024155)
+  14. [02:57:12 — Stateful vs Stateless Server](#14-stateful-vs-stateless-server-025712)
+  15. [03:10:19 — Load Balancer](#15-load-balancer-031019)
+  16. [03:37:35 — Forward & Reverse Proxy](#16-forward--reverse-proxy-033735)
+  17. [03:48:39 — API Gateway](#17-api-gateway-034839)
+  18. [04:03:32 — Service Discovery](#18-service-discovery-040332)
+  19. [04:10:27 — Auto Scaling](#19-auto-scaling-041027)
+- **Module 4: Databases, Replication, Sharding & Transactions**
+  20. [04:24:34 — SQL vs NoSQL](#20-sql-vs-nosql-042434)
+  21. [04:42:11 — Database Indexing](#21-database-indexing-044211)
+  22. [04:52:53 — Database Sharding](#22-database-sharding-045253)
+  23. [05:05:05 — Database Replication](#23-database-replication-050505)
+  24. [05:17:50 — Read Replica](#24-read-replica-051750)
+  25. [05:33:56 — Database Partitioning](#25-database-partitioning-053356)
+  26. [05:49:08 — CAP Theorem](#26-cap-theorem-054908)
+  27. [06:03:24 — DB Transactions](#27-db-transactions-060324)
+  28. [06:14:13 — ACID Properties](#28-acid-properties-061413)
+  29. [06:25:30 — Isolation Levels](#29-isolation-levels-062530)
+  30. [06:40:44 — MVCC (Multi-Version Concurrency Control)](#30-mvcc-064044)
+  31. [06:51:43 — Database Locking](#31-database-locking-065143)
+- **Module 5: Caching, CDN & Edge Computing**
+  32. [07:00:54 — Caching](#32-caching-070054)
+  33. [07:04:15 — Redis Cache](#33-redis-cache-070415)
+  34. [07:08:53 — Cache Aside](#34-cache-aside-070853)
+  35. [07:13:22 — Write Through & Write Back](#35-write-through--write-back-071322)
+  36. [07:17:54 — Cache Stampede](#36-cache-stampede-071754)
+  37. [07:25:42 — Cache Eviction](#37-cache-eviction-072542)
+  38. [07:30:46 — CDN (Content Delivery Network)](#38-cdn-073046)
+  39. [07:35:59 — Edge Computing](#39-edge-computing-073559)
+- **Module 6: Messaging, Distributed Coordination & Consistency**
+  40. [07:39:36 — Message Queue](#40-message-queue-073936)
+  41. [07:44:50 — YouTube Video Upload Message Queue](#41-youtube-video-upload-message-queue-074450)
+  42. [07:51:30 — Kafka vs RabbitMQ](#42-kafka-vs-rabbitmq-075130)
+  43. [07:56:16 — DLQ (Dead Letter Queue)](#43-dlq-dead-letter-queue-075616)
+  44. [08:00:14 — Consistent Hashing](#44-consistent-hashing-080014)
+  45. [08:04:46 — Distributed Lock](#45-distributed-lock-080446)
+  46. [08:09:07 — Two Phase Commit (2PC)](#46-two-phase-commit-080907)
+  47. [08:12:43 — Saga Pattern](#47-saga-pattern-081243)
+- **Module 7: System Reliability & Resilience Patterns**
+  48. [08:16:56 — Rate Limiter](#48-rate-limiter-081656)
+  49. [08:22:43 — Rate Limiter Algorithms](#49-rate-limiter-algorithms-082243)
+  50. [08:29:09 — Circuit Breaker](#50-circuit-breaker-082909)
+  51. [08:34:01 — Retry Pattern](#51-retry-pattern-083401)
+  52. [08:39:09 — Exponential Backoff](#52-exponential-backoff-083909)
+  53. [08:43:59 — Idempotency](#53-idempotency-084359)
+- **Module 8: Search Engines, AI/Vector Systems & Observability**
+  54. [08:49:13 — Elastic Search](#54-elastic-search-084913)
+  55. [08:54:53 — Full Text Search](#55-full-text-search-085453)
+  56. [09:00:28 — Inverted Index](#56-inverted-index-090028)
+  57. [09:06:46 — Vector Database](#57-vector-database-090646)
+  58. [09:11:37 — What is RAG?](#58-what-is-rag-091137)
+  59. [09:18:04 — Semantic Search](#59-semantic-search-091804)
+  60. [09:24:06 — Logging](#60-logging-092406)
+  61. [09:29:14 — Monitoring](#61-monitoring-092914)
+  62. [09:33:23 — Metrics](#62-metrics-093323)
+- **Appendix: Quick Revision & Interview Cheat Sheet**
+  - [Master Production Architecture](#master-production-architecture)
+  - [How to Answer a "Design X" Interview Question](#how-to-answer-a-design-x-interview-question)
+  - [Rapid-Fire One-Line Interview Answers](#rapid-fire-one-line-interview-answers)
+  - [Common Interview Pitfalls](#common-interview-pitfalls)
+
+---
+
+# Module 1: System Design & Architecture Fundamentals
+
+## 1. What is System Design? (`00:00:00`)
+
+### Why System Design Matters
+- In interviews at product-based companies (**Amazon, Google, Uber, Flipkart, Facebook**, etc.), interviewers ask open-ended prompts such as:
+  - *"Design Instagram"*
+  - *"Design WhatsApp"*
+  - *"How will you design YouTube?"*
+- They are **not** testing syntax or DSA coding speed; they are testing **how you think at scale**:
+  - How do you design for **millions of users**?
+  - How do you prevent **servers from crashing**?
+  - How do you **design databases**?
+  - How do you build **scalable, reliable applications**?
+- On the job as a software engineer, you make these architectural decisions daily. Therefore, **System Design is mandatory, not optional** — and High-Level Design (HLD) is frequently asked even for freshers.
+
+### Analogy: The College Notes App Going Viral
+- **College Project Scale (~20 users):** Frontend + Backend + 1 Database -> works smoothly.
+- **Viral Scale (Millions of users overnight):** Traffic explodes and non-coding questions appear:
+  1. Can one server handle everything?
+  2. Will the database survive?
+  3. Will every user get the same speed?
+  4. What happens if the server crashes?
+- These are **System Design** questions, not coding questions.
+
+### Definition & Core Architectural Decisions
+**System Design** means designing a software architecture that is **fast, reliable, scalable, and maintainable**, capable of handling **millions of users**. Instead of only writing feature code, you decide:
+- How many **servers** are needed?
+- Which **database** fits and where is data stored?
+- How should **traffic** be divided?
+- When should **caching** be used?
+- Where should a **load balancer** sit?
+- What is the fallback if **one server fails** (avoiding total system downtime)?
+
+### Real-World System Design Examples
+| Product | System Design Challenge |
+| :--- | :--- |
+| **Instagram** | When a photo or reel is uploaded, how does it reach users globally without lag? |
+| **Netflix** | How do movies play smoothly without constant buffering? |
+| **Google Maps** | How is live traffic computed and displayed accurately? |
+| **Swiggy** | How does a delivery partner's live GPS location keep updating in real time? |
+
+- **Key Mindset:** Knowing only coding lets you build *features*; knowing System Design lets you build **entire products** made of many interacting features.
+
+---
+
+## 2. HLD vs LLD (`00:03:32`)
+
+### High-Level Design (HLD)
+- Defines the **overall architecture** (bird's-eye / abstract view) of a software system.
+- Focuses on **how major components interact** and how the system satisfies core non-functional goals:
+  1. **Scalability:** Growing smoothly from 10 users (1 server) to millions (adding servers via **Horizontal** or **Vertical Scaling**).
+  2. **Availability:** Minimizing downtime using Load Balancers, Auto Scaling Groups, and redundancy.
+  3. **Reliability:** Operating dependably under stress or partial failure.
+  4. **Performance:** Speeding up responses (e.g., caching celebrity/politician profiles so repeated reads don't hit the DB).
+- **Elements Included:** Client-Server architecture (Frontend + Backend), API Gateway, Monolith vs. Microservices (loose vs. tight coupling), Load Balancers, CDN, Caching (Redis), Message Queues (Kafka), Database Replication & Sharding, Scalability & Fault Tolerance.
+- **Output:** A **System Blueprint**.
+
+### Low-Level Design (LLD)
+- Defines **module-level implementation details** — specifically **how to write the code**:
+  - **Class Diagrams:** Classes, attributes, getters/setters (e.g., creating a Java Spring Boot table schema starts with a class and getter/setter methods).
+  - **OOP Concepts**, **Database Schemas** (fields, types, constraints), **Business Logic**, **API Design** (endpoints, query params, path/URL params), **Error/Exception Handling**, **Validation Rules** (e.g., blocking `age < 18`), **DSA optimizations**, and **Object/Table Relationships** (`1:1`, `1:N`, `M:N`).
+- **Output:** A **Code Blueprint** (clean, maintainable, reusable, extensible code).
+
+### HLD vs LLD Comparison Table
+| Feature | High-Level Design (HLD) | Low-Level Design (LLD) |
+| :--- | :--- | :--- |
+| **Full Form** | High-Level Design | Low-Level Design |
+| **Focus** | Overall system architecture | Module-level implementation (coding details) |
+| **Answers** | **What** to build | **How** to build (functions, DSA, code logic) |
+| **Abstraction** | Abstract (bird's-eye view) | Detailed (deep-dive) |
+| **Scope** | Entire system | Individual components / modules |
+| **Audience** | Architects & Senior Engineers | Developers (Frontend, Backend, Full-Stack) |
+| **Main Elements** | Services, DBs, Cache, Load Balancer, CDN, Queues | Classes, Objects, Methods, APIs, Schemas |
+| **Diagrams** | System Architecture Diagrams | UML, Class Diagrams, ER Diagrams |
+| **Database** | Database selection (**SQL vs NoSQL**) | Table schemas, field types, & relationships |
+| **Scalability** | Core focus (load balancers, scaling groups) | Not handled in code (handled via cloud/AWS Console) |
+| **Design Patterns** | Rarely used | Frequently used (Repository, Service Layer, Factory, DTO) |
+| **Output** | System Blueprint | Code Blueprint |
+
+> **Why Developers Must Learn HLD:** Even though developers write LLD daily, HLD is vital for interviews and for making smart backend decisions (such as caching hot data in Redis instead of hammering the DB).
+
+### Example: Designing Instagram (HLD vs LLD)
+
+#### HLD View ("Entire System Architecture")
+```mermaid
+flowchart TD
+    Clients["Clients (Mobile / Tablet / Desktop / Laptop)"] --> LB["Load Balancer (Distributes Traffic)"]
+    LB --> GW["API Gateway (Auth: Google / Facebook / GitHub)"]
+    GW --> Auth["Auth Service"]
+    GW --> User["User Service"]
+    GW --> Feed["Feed Service"]
+    GW --> Post["Post Service"]
+    GW --> Notif["Notification Service"]
+    Feed --> Redis["Redis Cache (Hot Data & Profiles)"]
+    Post --> Obj["Object Storage + CDN (Edge Delivery)"]
+    User --> DB[("MySQL Database")]
+    Post --> MQ["Kafka / Message Queue"]
+```
+- **CDN Distance Example (US vs India):** If a user in the US uploads a video and a user in India watches it, fetching from US servers causes high latency. A **CDN** serves the video from a nearby Indian edge location for fast playback.
+
+#### LLD View ("Inside the Post Service")
+- Interview question *"How will the Post Service be implemented?"* is an **LLD** question:
+  1. **Classes & Fields:** `User` (`userId: Long`, `name: String`, `username: String`, `email: String`), `Post`, `Comment`, `Like`.
+  2. **Methods:** `createPost(body)`, `deletePost()`, `updatePost()`, `likePost()`, `addComment()`.
+  3. **ER Relationships:** `1:1`, `1:N`, `M:N` foreign keys across `User`, `Post`, `Comment`, `Like`.
+  4. **Endpoints:** `POST /v1/posts`, `GET /v1/posts`, `GET /v1/posts/:id` (path params).
+  5. **Validations & Patterns:** Age/input checks, **Repository, Service Layer, Factory, DTO** patterns, and **Exception Handling**.
+
+### Analogy: Building a Shopping Mall
+| Perspective | Shopping Mall Decisions |
+| :--- | :--- |
+| **HLD ("What to build")** | Car/bike parking, number of floors (budget & requirements), elevator placement, food court location, overall layout. |
+| **LLD ("How to build")** | Exact door width & height (HLD says "put a door"), wall cement/sand/material ratios (HLD says "build a wall"), electrical wiring, room internals. |
+
+### When to Use HLD vs LLD
+- **Use HLD when:** Planning initial architecture, deciding Monolith vs. Microservices, scaling, designing Cloud Architecture (**AWS, Azure, GCP**), ensuring high availability, or running architecture reviews.
+- **Use LLD when:** Developing new features, doing code reviews, building APIs, designing modules, or modeling database schemas.
+
+---
+
+## 3. Functional & Non-Functional Requirements (`00:27:07`)
+
+### Rule #1 of System Design Interviews
+Never start with *"We'll use MongoDB, Redis, Kafka, Load Balancer"* when asked *"Design Instagram / WhatsApp"*. Always start with **Requirement Gathering** (Functional + Non-Functional).
+- **Food Delivery App Analogy:** Features (order, pay, track, history) are worthless if placing an order takes 30+ seconds or crashes at 500 users—users uninstall the next day.
+
+### Functional Requirements (FR)
+Define **what the system does** — user-facing features (no DBs, caches, or LBs yet):
+- **Instagram:** Sign up/in, Forgot/Reset Password, Upload Photos, Like & Comment, Follow, Stories, Direct Messages.
+- **YouTube:** Upload, Watch, Search by title, Subscribe, Like, Comment, Share.
+- **WhatsApp:** 1-on-1 chat, group chat, voice/video calls, media/PDF attachments.
+
+### Non-Functional Requirements (NFR)
+Define **how well the system performs** — quality attributes engineered by developers:
+1. **Performance / Low Latency:** How quickly does video start? (**Buffering** downloads the whole file first = bad; **Streaming** sends small chunks and plays immediately = good NFR engineering). **Latency** = time taken by backend to respond.
+2. **Scalability:** Can it handle **1M–5M concurrent viewers** (e.g., Samay Raina uploads a Latent video)? Scale down when quiet, Auto Scaling Groups during spikes.
+3. **Availability:** Target e.g. **99.99% uptime** (**~52 minutes of downtime per year**). Multi-server setup + auto-restart if a server dies.
+4. **Reliability, Consistency, Durability, Security.**
+
+### Clarifying Requirements Changes Everything (WhatsApp Walkthrough)
+- **Scale Edge Case:** Built for **20 office employees** -> **1 single server** suffices (multiple servers waste money). Built for **millions globally** -> horizontal scaling + load balancers.
+- **Availability Edge Case:** 20 local employees -> night downtime is fine. **Global users** -> night in India is day in the USA -> must stay up **~100% / 99.99%**.
+
+```mermaid
+flowchart LR
+    S1["1. Clarify FR"] --> S2["2. Clarify NFR"] --> S3["3. Estimate Scale"] --> S4["4. High-Level Diagram"] --> S5["5. Deep Dive"] --> S6["6. Trade-Offs"]
+```
+
+| Dimension | Functional Requirements (FR) | Non-Functional Requirements (NFR) |
+| :--- | :--- | :--- |
+| **Core Question** | **What** should the system do? | **How well** should it perform? |
+| **YouTube Example** | Upload, watch, search, like, comment, subscribe | Streaming vs buffering, 5M concurrent views, low latency |
+| **Tech Mentions** | None yet | Drives HLD choices (LB, Auto Scaling, Cache, CDN, Kafka) |
+
+---
+
+## 4. Client-Server Architecture (`00:40:27`)
+
+### Definition & Golden Rule
+A **distributed computing model** where a **Client** (frontend UI: mobile, laptop, tablet) sends requests and a **Server** (backend) processes them and returns responses.
+- **Golden Rule:** **The client NEVER touches the database directly.** Every DB access goes through the server.
+- **Instagram Feed Example:** Refreshing fetches latest posts from Instagram's Server -> Database -> UI (posts are not pre-stored in phone RAM).
+
+```mermaid
+sequenceDiagram
+    participant C as "Client (Mobile / Web UI)"
+    participant S as "Server (Backend Brain)"
+    participant DB as "Database"
+
+    C->>S: "1. HTTP Request (Email + Password)"
+    S->>S: "2. Validate Format & Account Status"
+    S->>DB: "3. Query User Record"
+    DB-->>S: "4. Return User Data"
+    S->>S: "5. Verify Password (bcrypt.js) & Generate JWT Token"
+    S-->>C: "6. Return Response + JWT Token (Milliseconds)"
+```
+
+### Client vs Server & Why Not Client-Side Storage?
+| Component | Role | Responsibilities |
+| :--- | :--- | :--- |
+| **Client** | Frontend UI | Show UI, capture inputs, send API requests, render responses (cannot validate auth securely) |
+| **Server** | **Brain of the App** | Auth, business logic, DB operations, security (JWT, `bcrypt.js` password hashing), logging |
+
+- **5 Reasons Not to Store Everything on the Client:** (1) Huge storage limits (millions of photos/videos), (2) Security risk if device is stolen, (3) Data inconsistency across mobile vs. laptop, (4) Hard updates, (5) Impossible to sync millions of users.
+- **Benefits of Server-Centric Model:** Separation of concerns, scalability, centralized security, easy maintenance, multi-client support (1 backend serves mobile, tablet, web).
+- **Limitations of Basic Single-Server Setup:** Single point of failure, traffic overload crashes, network latency (solved later by LB, cache, CDN, replication, microservices).
+
+---
+
+## 5. Monolith vs Microservices (`00:54:24`)
+
+*(Asked in ~80% of System Design interviews.)*
+
+### Monolithic Architecture
+- **All components** (UI, Business Logic, Auth, Payments, DB Access, APIs) live in **one codebase** (single repo), share **one database**, and deploy/scale as **one unit**.
+- **5 Problems:**
+  1. **Tight Coupling & Team Blocking:** 10 devs in one repo block each other (e.g., Payment devs wait on Auth devs in Amazon's codebase).
+  2. **Single Point of Failure:** One bug/crash in Payment Service brings down the **entire app**.
+  3. **Hard Onboarding / Readability:** Massive codebase takes days/weeks to learn.
+  4. **Single Tech Stack Lock-in:** Locked into one language (e.g., JavaScript).
+  5. **Wasteful Scaling:** Must scale the whole app even if only Payments is busy.
+
+### Microservices Architecture
+- Splits the app into **small, independent services** per feature/domain, each with its **own codebase** and **own database** (no shared DB bottleneck), deployed/scaled independently, communicating via **APIs** (Axios/gRPC) -> **Loose Coupling**.
+- **Fault Isolation:** Payment Service calls Notification Service via API; even if Notification Service is down, **the payment succeeds**.
+- **Polyglot Tech:** User Service in **Node.js**, Payment Service in **Java Spring Boot**, another in **Python**.
+
+```mermaid
+flowchart LR
+    Client["Client"] --> GW["API Gateway"]
+    GW --> US["User Service (Node.js)"] --> UDB[("User DB")]
+    GW --> PS["Payment Service (Java Spring Boot)"] --> PDB[("Payment DB")]
+    GW --> PrS["Product Service"] --> PrDB[("Product DB")]
+    GW --> OS["Order Service"] --> ODB[("Order DB")]
+    GW --> NS["Notification Service (Python)"] --> NDB[("Notification DB")]
+    PS -. "API Call" .-> NS
+    US -. "API Call" .-> PrS
+```
+
+### Comparison & Decision Guide
+| Dimension | Monolithic | Microservices |
+| :--- | :--- | :--- |
+| **Codebase & DB** | 1 codebase, 1 shared DB | Independent codebases, separate DB per service |
+| **Coupling** | Tightly coupled | Loosely coupled (network API calls vs in-process calls) |
+| **Deployment** | Simple (single unit) | Complex (many deployments, configs, env vars) |
+| **Scaling** | Whole app together | Independent scaling per service |
+| **Fault Tolerance** | Single point of failure | Fault isolation |
+| **Monitoring/Logging** | Easy (1 place) | Complex (distributed logs/traces) |
+
+- **Used by:** Netflix, Amazon, Uber, Spotify, Google, LinkedIn.
+- **When to Choose:** Start with a **Monolith** for MVPs/startups (~10k–20k users) to ship fast and find product-market fit; migrate to **Microservices** as users (millions), team size, and scaling waste grow.
+
+---
+
+# Module 2: Internet, Networking & API Communication Protocols
+
+## 6. How Internet Works? (`01:13:05`)
+
+### Key Realities & Myths
+- **Myth 1 — "The internet is one big cloud machine":** In reality, it is a **Network of Networks** — a massive global mesh of millions of servers, laptops, phones, and routers linked via physical cables, fiber optics, wireless links, and satellites.
+- **Myth 2 — "Internet traffic runs mainly on satellites":** Virtually all global internet traffic travels through **undersea fiber optic cables** laid along ocean floors, transmitting data as **light signals** (much faster than electrical signals). Satellites serve remote regions and specialized links.
+
+### Step-by-Step Request Lifecycle (`www.google.com`)
+1. You enter `www.google.com` and press Enter (network round-trip takes milliseconds; total page load ~2–3 seconds).
+2. **Browser Cache:** Browser first checks if website resources/IP are already cached locally.
+3. **Local Network -> ISP:** If not cached, the request leaves over Wi-Fi/mobile data to your **ISP (Internet Service Provider)** (e.g., **Jio, Airtel, BSNL**).
+4. **Routers & Fiber Optic Backbone:** The ISP forwards packets across routers and undersea fiber cables to Google's destination server.
+5. **Server Processing & Packets:** The server prepares the response. Large responses (webpages, images, videos) are **not** sent as one giant blob; they are split into small chunks called **Packets**. Each packet can travel an independent route across the network and is **reassembled in the exact original order** on your device — making the internet both **fast** and **resilient** to link failures.
+6. **Rendering:** The browser parses and renders **HTML, CSS, and JavaScript** onto your screen.
+
+```mermaid
+flowchart LR
+    B["Browser (Checks Local Cache)"] --> Net["Wi-Fi / Mobile Network"]
+    Net --> ISP["ISP (Jio / Airtel / BSNL)"]
+    ISP --> R["Routers & Undersea Fiber Optic Cables (Light Signals)"]
+    R --> S["Destination Server (Prepares Response)"]
+    S --> P["Data Split into Packets (Independent Routes)"]
+    P --> B2["Browser Reassembles Packets in Order & Renders HTML/CSS/JS"]
+```
+
+---
+
+## 7. What is DNS? (`01:16:08`)
+
+### Core Problem & Phonebook Analogy
+- **Servers do NOT understand human names** like `google.com`, `amazon.com`, `flipkart.com`, `myntra.com`, or `netflix.com`. Every server, mobile, and laptop is addressed by a numeric **IP Address** (typing a site's raw IP directly into the browser also loads the site).
+- Just as memorizing every friend's 10-digit mobile number is impossible so you rely on your smartphone's **Phonebook (Contacts)**, **DNS (Domain Name System)** acts as the **Phonebook of the Internet**, translating domain names into IP addresses.
+
+### Why DNS Matters in System Design (Beyond Name-to-IP)
+DNS is the **biggest scalable component of the internet** and powers:
+1. **Scalability:** Distributes global user demand without collapsing.
+2. **Load Balancing:** Spreads traffic across multiple server IPs.
+3. **High Availability:** Routes around unhealthy servers.
+4. **Geo-Routing:** Directs users to the nearest data center/region IP.
+5. **Disaster Recovery & Failover:** Automatically switches traffic to backup IPs if a primary region fails.
+6. **CDN & Auto-Scaling Routing / Multi-Region Architecture:** Essential for **Google, Netflix, Amazon, Meta, Cloudflare**.
+- **TTL (Time To Live):** Every DNS record specifies a TTL controlling how long caches hold the resolved IP before refreshing.
+
+### 7-Step DNS Resolution Hierarchy
+1. **Browser Cache:** Checks if you visited `google.com` recently. *Hit* -> instant load (zero DNS queries). *Miss* -> Step 2 (explains why a site's first load is slightly slower than revisiting 4–5 hours later).
+2. **OS DNS Cache:** Checks Windows/Linux/macOS cache. *Miss* -> Step 3.
+3. **Recursive DNS Resolver (ISP / Google DNS / Cloudflare):** Checks its own shared cache (has *anyone* requested this domain recently?). *Hit* -> returns IP immediately. *Miss* -> begins hierarchical lookup.
+4. **Root DNS Server:** Does **not** know the exact IP; inspects the TLD extension (`.com`) and directs the resolver to the **`.com` TLD Server**.
+5. **TLD (Top-Level Domain) Server:** Does **not** hold the final IP; tells the resolver which **Authoritative DNS Server** owns `google.com`.
+6. **Authoritative DNS Server:** Stores the official DNS records for `google.com` and **returns the actual IP address**.
+7. **Response Caching & Connection:** As the IP travels back, it is cached at **Recursive Resolver -> OS Cache -> Browser Cache** (respecting TTL), and the browser opens the connection to the resolved IP.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User as User / Browser
+    participant BCache as Browser Cache
+    participant OSCache as OS DNS Cache
+    participant Resolver as Recursive DNS Resolver
+    participant Root as Root DNS Server
+    participant TLD as TLD Server (.com)
+    participant Auth as Authoritative DNS Server
+    participant Web as Web Server (google.com)
+
+    User->>BCache: Type google.com
+    BCache-->>User: Cache Miss
+    User->>OSCache: Check OS DNS Cache
+    OSCache-->>User: Cache Miss
+    User->>Resolver: Query IP for google.com
+    Note over Resolver: Resolver Cache Miss
+    Resolver->>Root: Where is google.com?
+    Root-->>Resolver: Ask .com TLD Server
+    Resolver->>TLD: Where is google.com?
+    TLD-->>Resolver: Ask Authoritative DNS Server
+    Resolver->>Auth: What is the IP of google.com?
+    Auth-->>Resolver: Returns Actual IP Address
+    Note over Resolver,BCache: Cached (with TTL) at Resolver, OS, and Browser
+    Resolver-->>User: Returns IP Address
+    User->>Web: HTTP/HTTPS Request to IP
+```
+
+---
+
+## 8. HTTP vs HTTPS (`01:31:42`)
+
+### HTTP & Man-in-the-Middle (MITM) Vulnerability
+- **HTTP (HyperText Transfer Protocol):** Application-layer protocol defining client-server request/response communication.
+- **Critical Flaw:** All traffic travels as **unencrypted plain text**.
+- **MITM Attack:** Any attacker positioned on the network path can **read** passwords, credit cards, Aadhaar/PAN details, API keys (e.g., integrated ChatGPT tokens), and session cookies (enabling session hijacking in another tab), **modify requests** (corrupting backend data), or **tamper with responses** (showing fake UI data).
+
+### HTTPS = HTTP + SSL/TLS Encryption
+- Encrypts both requests and responses into unreadable ciphertext, guaranteeing **Confidentiality**, **Data Integrity**, and **Server Authentication**.
+
+### Step-by-Step TLS Handshake (Conceptual Model + Modern TLS 1.3 Note)
+1. **Client Request:** Browser initiates connection to `example.com`.
+2. **Server Sends SSL/TLS Certificate (Government ID Analogy):** Like an Aadhaar/PAN card proving server identity, containing: (a) Domain Name, (b) Server's **Public Key**, (c) **Certificate Authority (CA)** Signature, (d) **Expiry Date**.
+   - **Lockbox Analogy:** Everyone can use the **Public Key** to **lock (encrypt)** data into the box; **only the server** holds the **Private Key** (which never leaves the server) to **unlock (decrypt)** it.
+3. **Browser Verifies 4 Checks:** (1) Not expired, (2) Domain name matches requested website, (3) Issued by a trusted **Certificate Authority (CA)**, (4) Not tampered/modified. *(If any fails, browser blocks the connection.)*
+4. **Browser Generates & Encrypts Session Key:** Creates a random symmetric **Session Key** valid only for this connection (new connection/refresh = new key), encrypts it using the Server's **Public Key**, and sends it.
+5. **Server Decrypts Session Key:** Uses its **Private Key** to obtain the identical Session Key.
+6. **Symmetric Encrypted Communication:** Both browser and server encrypt/decrypt all ongoing payloads (images, videos, APIs) using that fast symmetric **Session Key**.
+
+> **Engineering Note (TLS 1.3 Update):** Modern **TLS 1.3** uses ephemeral Diffie-Hellman (**ECDHE**) key exchange rather than sending an RSA-encrypted session key, providing forward secrecy while preserving the exact same goal: authenticate via certificate, agree on a symmetric session key, and encrypt all traffic.
+
+> **Interview Q&A:** *Why not encrypt every request with the Public Key instead of generating a Session Key?*  
+> **Answer:** Public/Private (**asymmetric**) cryptography is computationally **very slow**. Encrypting every image, video, and API call asymmetrically would crush performance; asymmetric crypto is used *once* at handshake to safely establish a fast **symmetric Session Key**.
+
+| Feature | HTTP | HTTPS |
+| :--- | :--- | :--- |
+| **Encryption** | Plain text (unencrypted) | SSL/TLS encrypted |
+| **MITM Protection** | Vulnerable (sniffing & tampering) | Protected |
+| **Server Identity** | None | Verified via CA-signed Certificate |
+| **When to Use** | Localhost development only | **Mandatory** in production |
+
+---
+
+## 9. REST API (`01:51:57`)
+
+### API Analogy: Restaurant Waiter
+- **Customer** = Client/Frontend | **Order** = Request | **Kitchen/Cook** = Backend Server (business logic) | **Waiter** = **API**.
+- You never enter the kitchen directly; the waiter takes your order to the cook and delivers the prepared food (Response) back to your table.
+
+### What is REST?
+- **REST (Representational State Transfer)** — introduced by **Roy Fielding (2000)**.
+- **Interview Clarification:** REST is **NOT** a programming language, framework (unlike React/Spring Boot), or library. It is an **architectural style (set of rules)** for designing APIs; compliant APIs are called **RESTful APIs**.
+
+### HTTP Methods in REST
+| Method | Purpose | Real-World & Payload Example | Idempotent? |
+| :--- | :--- | :--- | :--- |
+| **`GET`** | Fetch/read data | `GET /users` (loading Swiggy home screen) -> `[...]` | **Yes** |
+| **`POST`** | Create a **new resource** (Body) | `POST /users` `{"name": "John"}` -> `201 Created` | **No** |
+| **`PUT`** | Replace/update an **entire resource** | `PUT /users/1` (full resource payload in Body) | **Yes** |
+| **`PATCH`** | **Partial update** of specific fields | `PATCH /users/1` (update only `address` or `email`) | **Usually** *(unless relative increment)* |
+| **`DELETE`** | Delete an existing resource | `DELETE /users/1` -> `"User deleted successfully"` | **Yes** |
+
+### HTTP Status Code Families
+| Range | Meaning | Common Codes & Scenarios |
+| :--- | :--- | :--- |
+| **`1xx`** | Informational | `100 Continue` (rare in standard app APIs) |
+| **`2xx`** | **Success** | `200 OK` (fetched/updated), `201 Created` (`POST` created resource), `204 No Content` |
+| **`3xx`** | **Redirection** | `301 Moved Permanently` (retired API URL redirects to new URL), `302 Found`, `304 Not Modified` |
+| **`4xx`** | **Client Error** | `400 Bad Request` (invalid input), `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `429 Too Many Requests` |
+| **`5xx`** | **Server Error** | `500 Internal Server Error`, `502 Bad Gateway`, `503 Service Unavailable` |
+
+---
+
+## 10. WebSockets (`02:08:40`)
+
+### Why Standard HTTP Fails for Real-Time Apps
+- In **WhatsApp** (live chat), **Uber / Swiggy** (live GPS movement), **Cricbuzz** (live cricket score), **Groww** (stock tickers), **Instagram** (instant likes), and **PUBG** (multiplayer 1v1), HTTP is one-way request-response: even if your friend sends a message (`POST`), your screen must keep polling (`GET` *"Any new data?"*), wasting bandwidth, overloading servers, and adding latency.
+
+### How WebSockets Work
+- **Definition:** A protocol establishing a **persistent, full-duplex (two-way) communication channel** over a **single open TCP connection** (commonly used in Node.js via `socket.io`).
+- **Analogy:** **HTTP = Mailing Letters** (write a new letter every time you speak); **WebSocket = Phone Call** (dial once, talk continuously in both directions).
+- **3-Step Lifecycle:**
+  1. Client sends an HTTP `GET` request with `Upgrade: websocket` headers.
+  2. Server responds **`101 Switching Protocols`** (HTTP -> WebSocket).
+  3. One persistent TCP socket stays open; both client and server push messages freely at any moment without polling.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client (Browser / App)
+    participant S as Backend Server
+
+    C->>S: 1. HTTP GET (Upgrade: websocket)
+    S-->>C: 2. 101 Switching Protocols (HTTP -> WebSocket)
+    Note over C,S: 3. Single Persistent Full-Duplex TCP Connection
+    C->>S: Send Chat Message / Game Move
+    S-->>C: Instant Push (Score / Driver GPS / Message)
+    S-->>C: Real-Time Notification (Zero Polling)
+```
+
+---
+
+## 11. gRPC (`02:21:36`)
+
+### Why gRPC? (Google, Netflix, Uber, Spotify)
+- In **Microservices**, backend services (Payment, Inventory, Notification) communicate heavily. Using REST over HTTP/1.1 + large JSON payloads introduces connection and serialization latency.
+- **gRPC (Google Remote Procedure Call):** Open-source RPC framework created by **Google** enabling one service to invoke methods on another service **as if they were local functions** (e.g., calling `createOrder()` directly via generated stubs instead of crafting `POST /createOrder`).
+
+### 3 Reasons gRPC Excels & Trade-Offs
+1. **Protocol Buffers (Protobuf):** Compact **binary** serialization instead of verbose JSON text -> tiny payloads, faster parsing, and **`.proto` contract** auto-generates client/server code.
+2. **HTTP/2 Multiplexing:** Multiple concurrent requests/responses share a **single TCP connection** simultaneously (eliminating HTTP/1.1 head-of-line request waiting and cutting latency).
+3. **Streaming:** Native support for client, server, and bidirectional **chunked streaming** (ideal for real-time uploads/downloads, chat, live tracking).
+- **Trade-Offs:** Binary payloads are harder to human-debug than JSON; browsers lack direct native support without a proxy (gRPC-Web), so it shines in **internal backend microservice-to-microservice** calls.
+
+```mermaid
+flowchart LR
+    subgraph REST["REST (HTTP/1.1 + JSON)"]
+        R1["Large JSON Text Payload"] --> R2["Sequential Req/Resp -> Higher Latency"]
+    end
+    subgraph GRPC["gRPC (HTTP/2 + Protobuf)"]
+        G1["Compact Binary (Protobuf + .proto Stubs)"] --> G2["Multiplexed Simultaneous Streams on 1 TCP Socket -> Ultra-Low Latency"]
+    end
+```
+
+---
+
+## 12. GraphQL (`02:31:56`)
+
+### Problems Solved (Instagram Home Screen & Over/Under-Fetching)
+1. **Multiple Round Trips:** Loading Instagram's home screen (Stories, Feed, Notifications, Messages) takes 4–5 separate REST calls, hurting UI speed and server load. GraphQL combines them into **1 single query**.
+2. **Over-Fetching & Under-Fetching:** Suppose `GET /users/101` returns 8 fields (`id, name, email, phone, address, age, salary, profilePic`), while a screen only needs `name, email, profilePic`. REST sends 5 wasted fields (**Over-fetching**), bloating payloads and risking UI lag/crashes — or misses a field requiring a second call (**Under-fetching**).
+
+### Restaurant Combo Analogy & Query Syntax
+- **REST = Fixed Restaurant Combo** (forced to take Fries + Burger + Coke even if you only want Fries + Coke).
+- **GraphQL = Custom Order** (developed by **Facebook**, a **Query Language for APIs** where the **client requests exact fields** — *"no extra data, no missing data"*).
+```graphql
+# REST: GET /users/101 -> {id, name, email, phone, address, age, salary, profilePic}
+# GraphQL:
+query {
+  user(id: 101) { name email profilePic }
+}
+```
+- **Used by:** Facebook, GitHub API, Shopify, Airbnb, Netflix — especially valuable for **mobile apps**, **complex UIs**, and **aggregating multiple microservices**.
+
+### API Styles Summary
+| Style | Best For |
+| :--- | :--- |
+| **REST** | General CRUD web & public APIs |
+| **WebSocket** | Real-time bidirectional chat, live GPS, scores, multiplayer games |
+| **gRPC** | High-speed internal microservice-to-microservice RPC & streaming |
+| **GraphQL** | Client-driven exact queries, mobile bandwidth savings, complex multi-service UIs |
+
+---
+
+# Module 3: Scalability, Traffic Routing & Infrastructure
+
+## 13. Scaling (`02:41:55`)
+
+### Why Scaling Is Required
+An app (MERN / Java Spring Boot) deployed on 1 AWS EC2 server runs fine for ~1,000 users. When traffic jumps overnight to **1M, 5M, or 100M concurrent users**, that server hits **100% CPU** and **100% RAM** and **crashes**. **Scaling** increases system capacity to handle more users, requests, and data.
+
+### Vertical Scaling (Scale Up) vs Horizontal Scaling (Scale Out)
+- **Vertical Scaling:** Upgrade hardware on **1 existing server** (more CPU cores, RAM `8->16->32->64->128GB`, storage, network).
+  - *Analogies:* Giving **1 cook** more pans/ovens/steamers; adding a **5th/6th floor** onto one 4-floor building.
+  - *Limits:* Hard **hardware ceiling** (can't scale infinitely) + **Single Point of Failure (SPOF)** (1 machine dies -> app dies).
+- **Horizontal Scaling:** Add **more servers** (`S1, S2, S3...` -> `5 -> 50 -> 500+`) behind a **Load Balancer** splitting traffic (`R1->S1, R2->S2, R3->S3...`).
+  - *Analogies:* Hiring **3+ cooks** instead of overloading 1; building **more 4-floor buildings side-by-side**.
+  - *Benefits:* Virtually unlimited scale, fault tolerant, cost-flexible.
+- **Beyond App Servers:** Horizontal scaling also applies to **Databases (replicas/shards)**, **Queue Workers**, and **Redis Cache clusters**.
+
+```mermaid
+flowchart LR
+    subgraph Vertical["Vertical Scaling (Scale Up)"]
+        V1["1 Server (4 CPU / 8GB RAM)"] --> V2["Same 1 Server (32 CPU / 128GB RAM)"]
+    end
+    subgraph Horizontal["Horizontal Scaling (Scale Out)"]
+        LB["Load Balancer"] --> H1["Server 1"] & H2["Server 2"] & H3["Server 3"]
+    end
+```
+
+---
+
+## 14. Stateful vs Stateless Server (`02:57:12`)
+
+- **State:** Previous client interaction info (e.g., *"User 1 is logged in"*) needed by future requests (*"Get my profile/orders"*).
+- **Stateful Server ("I remember you"):** Saves `session_key` (e.g., `abcd123`) in **local server RAM**.
+  - **Why it breaks horizontal scaling:** User 1's login (`R1`) hits `S1` (which saves `session_key` locally). When User 1 requests posts (`R2`), the Load Balancer routes `R2` to `S2`. `S2` doesn't have the key and rejects the user (*"Please login again"*).
+- **Stateless Server ("Tell me who you are every time"):** Stores **no** client session state locally; every request carries a **JWT token** (or auth payload) that **any** server (`S1`, `S2`, or `S3`) can independently validate.
+- **Fixes for Stateful Systems:** (1) **Sticky Sessions (IP Hash)** at the LB, OR (2) **Externalize sessions into Redis**. **Best Practice:** Keep app servers **stateless** and push state to shared stores (**Redis / DB**).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as User 1
+    participant LB as Load Balancer
+    participant S1 as Server 1
+    participant S2 as Server 2
+
+    Note over U,S2: STATEFUL FAILURE IN HORIZONTAL SCALING
+    U->>LB: R1 (Login)
+    LB->>S1: Routes to S1 (saves session_key locally)
+    S1-->>U: Login OK
+    U->>LB: R2 (Get Posts)
+    LB->>S2: Routes to S2 (no session_key!)
+    S2-->>U: Error: Please login again!
+
+    Note over U,S2: STATELESS SOLUTION (JWT / SHARED REDIS)
+    U->>LB: R1 (Login) -> S1 returns JWT
+    U->>LB: R2 (Get Posts + JWT)
+    LB->>S2: S2 validates JWT independently -> Returns Posts
+```
+
+---
+
+## 15. Load Balancer (`03:10:19`)
+
+Like pouring water past a bottle's neck, overwhelming 1 server crashes the app. A **Load Balancer (LB)** acts as the **Traffic Controller**:
+1. **Distributes traffic** across servers via an algorithm.
+2. **Continuous Health Checks:** Detects crashed servers (e.g., `S2` fails heartbeat).
+3. **High Availability:** Drops unhealthy servers and routes only to healthy nodes (`S1, S3`).
+4. **Optional:** SSL termination, caching, rate limiting.
+- **Preventing LB SPOF:** Run **multiple Load Balancers** (`LB 1` + `LB 2`) with **automatic failover**.
+
+### Load Balancing Algorithms
+| Algorithm | How It Works | Example & Nuance |
+| :--- | :--- | :--- |
+| **Round Robin (RR)** | Sequential cycle (`R1->S1, R2->S2, R3->S3, R4->S1...`) | Simple & fair when servers have identical specs |
+| **Weighted Round Robin (WRR)** | Assigns weights by CPU/RAM/network (`S1=5 (256GB, 50%)`, `S2=3 (64GB, 30%)`, `S3=2 (16GB, 20%)`) | **Interleaves** requests (`S1,S2,S3,S1,S2...`), doesn't dump 5 straight onto `S1`; saves infra cost (`100+50+25 = ₹175` vs `₹300`) |
+| **Least Connections** | Routes to server with fewest active open connections | At `12:12`, `S1=50, S2=30, S3=20` -> routes to `S3`; later `S2` drops to `10` -> routes to `S2` (dynamic finishing prevents permanent ties) |
+| **IP Hash** | `hash(client_IP) % N` (`102%3=0->S1`, `103%3=1->S2`, `104%3=2->S3`) | **Session Affinity (Sticky Sessions)** — same IP hits same server `100/100` times |
+
+```mermaid
+flowchart TB
+    U["Users (Mobile / Laptop / Tablet)"] --> DNS["DNS"]
+    DNS --> CDN["CDN (Static Assets: JS, CSS, Images)"]
+    CDN --> LB1["Load Balancer 1 (Active)"] & LB2["Load Balancer 2 (Failover)"]
+    LB1 --> S1["App Server 1"] & S2["App Server 2"]
+    LB2 --> S2 & S3["App Server 3"]
+    S1 & S2 & S3 --> Cache["Redis Cache (Hit = Fast Return)"]
+    Cache -->|"Cache Miss"| DB[("Database")]
+```
+
+---
+
+## 16. Forward & Reverse Proxy (`03:37:35`)
+
+| Aspect | Forward Proxy (Client-Side) | Reverse Proxy (Server-Side) |
+| :--- | :--- | :--- |
+| **Placement** | `Client -> Forward Proxy -> Internet -> Server` | `Client -> Internet -> Reverse Proxy -> Servers` |
+| **Hides** | **Client** IP & identity from servers | **Backend Server** IPs & topology from clients |
+| **Controlled By** | Client's organization (or user via **VPN**) | Server / application owner |
+| **Use Cases** | Web filtering (company blocks YouTube/FB), privacy, client caching (viral videos), access control, **VPN** (user-controlled bypass of local/geo blocks like CapCut) | Load balancing, **SSL termination** (central HTTPS certs/decryption), server caching, security, **DDoS protection** |
+| **Tools** | Corporate proxies, VPNs | **NGINX, HAProxy, Apache, Cloudflare** |
+
+```mermaid
+flowchart LR
+    subgraph ClientNet["Client Side"]
+        C1["Client 1"] --> FP["Forward Proxy"]
+        C2["Client 2"] --> FP
+    end
+    FP -->|"Hides Client IP"| Net["Internet"]
+    Net -->|"Hides Server IP"| RP["Reverse Proxy (NGINX / HAProxy)"]
+    subgraph ServerNet["Server Side"]
+        RP --> WS1["Web Server 1"] & WS2["Web Server 2"]
+    end
+```
+
+---
+
+## 17. API Gateway (`03:48:39`)
+
+A **single entry point** between clients and backend microservices (`Client -> API Gateway -> Load Balancers -> Microservice Instances`).
+- **Problems Solved:** Eliminates hardcoding multiple microservice URLs in the frontend (breaks on `v1 -> v2` or URL changes), duplicated Auth/Rate Limiting/CORS across services, and tight coupling.
+- **6 Responsibilities:**
+  1. **Routing:** `/users -> User Service`, `/orders -> Order Service`, `/payment -> Payment Service` behind one common endpoint (`/api/gateway`).
+  2. **Authentication & Authorization:** Central JWT validation; invalid/missing token immediately returns **`401 Unauthorized`**.
+  3. **Rate Limiting:** Caps requests/user/minute (e.g., 5/min) to block floods.
+  4. **Centralized Logging & Monitoring:** Logs timestamp, HTTP method, path, user ID, status code, request rate, and latency.
+  5. **Request/Response Transformation:** Adapts schema mismatches (e.g., frontend `"userId": 101` -> backend `"id": 101`).
+  6. **Caching & SSL Termination.**
+- **Tools:** **Kong, AWS API Gateway, NGINX**.
+- **API Gateway vs LB:** Gateway manages **API-level logic** (which microservice, auth, throttling); LB manages **traffic distribution** across healthy instances of a service.
+
+```mermaid
+flowchart LR
+    C["Client (/api/gateway)"] --> AG["API Gateway (Auth, Rate Limit, Logging, Transform, Cache, Routing)"]
+    AG -->|"/users"| LBU["LB (User)"] --> U1["User 1"] & U2["User 2"]
+    AG -->|"/orders"| LBO["LB (Order)"] --> O1["Order 1"] & O2["Order 2"]
+    AG -->|"/payment"| LBP["LB (Payment)"] --> P1["Payment 1"]
+```
+
+---
+
+## 18. Service Discovery (`04:03:32`)
+
+- **Problem:** Microservices scale horizontally across dynamic IPs/ports (e.g., Payment on `:1021, :1022, :1023`). Hardcoding `axios.get("http://IP:PORT")` fails if 1 of 5 instances crashes.
+- **Solution — Service Registry (`Netflix Eureka`, `Consul`, `etcd`, `ZooKeeper`):**
+  1. Instances **register** on startup and send periodic **heartbeats ("I am alive"**, e.g., every 1 min).
+  2. If `:22` stops sending heartbeats, the Registry removes `:22`, keeping healthy list `[:21, :23]`.
+  3. Caller (Order Service) queries Registry -> gets `[:21, :23]` -> load-balances (e.g., Round Robin) across healthy instances.
+
+```mermaid
+sequenceDiagram
+    participant P21 as Payment (:21)
+    participant P22 as Payment (:22)
+    participant P23 as Payment (:23)
+    participant SR as Service Registry (Eureka / Consul)
+    participant OS as Order Service + LB
+
+    P21->>SR: Heartbeat ("I am alive")
+    P22--xSR: Missed Heartbeat (Down)
+    P23->>SR: Heartbeat ("I am alive")
+    Note over SR: Removes :22 -> Healthy List [:21, :23]
+    OS->>SR: Query Payment Service instances
+    SR-->>OS: Returns [:21, :23]
+    OS->>P21: Call 1 (Round Robin)
+    OS->>P23: Call 2 (Round Robin)
+```
+
+---
+
+## 19. Auto Scaling (`04:10:27`)
+
+- **Motivation (Amazon Big Billion Days):** Traffic spikes from thousands to **millions of concurrent users** (2 servers crash -> scale out to 10 servers); after sale ends, scale back in to 2 servers so you aren't paying ₹100 instead of ₹20.
+- **Definition:** Automatically increasing (Scale Out) and decreasing (Scale In) server count based on demand.
+- **AWS Auto Scaling Group (ASG):** Configured with `min` (e.g., `3`), `desired`, and `max` instance counts. **Self-Healing** detects dead instances via health checks and replaces them automatically.
+- **Metrics & Policies:**
+  - **CPU Utilization:** Avg CPU `> 80%` (e.g., 2 servers hit `77.5% -> 80%+`) -> launch Server 3; Avg CPU `< 30%` (3 servers at `15%, 20%, 25%` = `20%` avg) -> terminate Server 3.
+  - **RAM / Memory, Request Count, Queue Length.**
+- **Crucial Caveat:** Newly launched instances must be **pre-configured** (code, runtime, settings) and pass health checks before receiving LB traffic. Pairs cleanly with **stateless** servers.
+
+```mermaid
+flowchart TD
+    U["Users"] --> LB["Load Balancer + Continuous Health Checks"]
+    LB --> EC1["EC2 1"] & EC2["EC2 2"]
+    ASG["AWS Auto Scaling Group (ASG)"] -->|"Avg CPU > 80%"| UP["Scale Out: Launch Pre-Configured EC2 #3"]
+    ASG -->|"Avg CPU < 30%"| DOWN["Scale In: Terminate Excess EC2"]
+    ASG -->|"Health Check Fails"| HEAL["Self-Heal: Replace Unhealthy Instance"]
+```
+
+---
+
+# Module 4: Databases, Replication, Sharding & Transactions
+
+## 20. SQL vs NoSQL (`04:24:34`)
+
+### SQL (Relational Databases / RDBMS)
+- **Full Form:** **Structured Query Language** *(frequently asked in fresher interviews)*.
+- **Examples:** **MySQL**, **PostgreSQL**, **SQL Server**.
+- **Structure & Schema:** Stores data in **tables** (rows & columns) with a **predefined, rigid schema** (`Users(id, name, email)`, `Orders(id, user_id, amount)`). Adding columns later requires schema **migrations** (existing rows get `NULL`).
+- **Relationships & Guarantees:** Uses **Foreign Keys** (`user_id` referencing `Users`) for `1:1`, `1:N`, and `M:N` relations combined with **`JOIN`s**, and provides strong **ACID** transaction guarantees.
+
+### NoSQL (Non-Relational Databases)
+- **Full Form:** **Not Only SQL**.
+- **Flexible / Schema-less:** Different records/documents can add new fields (`age`, `blood_group`, `hobby`) without migrations. Reduces/avoids costly `JOIN`s using **Embedding** and **Denormalization**.
+- **4 NoSQL Categories:**
+  1. **Document:** JSON-like documents (**MongoDB**).
+  2. **Key-Value:** Fast key-value lookups (**Redis**, **DynamoDB**).
+  3. **Wide-Column:** Column families (**Cassandra**).
+  4. **Graph:** Nodes & edges (**Neo4j**).
+
+### Comparison & Polyglot Persistence
+| Dimension | SQL (RDBMS) | NoSQL (Not Only SQL) |
+| :--- | :--- | :--- |
+| **Examples** | MySQL, PostgreSQL, SQL Server | MongoDB, DynamoDB, Cassandra, Redis, Neo4j |
+| **Schema** | Predefined, rigid | Flexible / schema-less |
+| **Relationships** | Foreign keys & `JOIN`s | Embedding & Denormalization |
+| **Scaling** | Traditionally Vertical (modern: replication, sharding) | Built natively for **Horizontal Scaling** |
+| **Consistency** | Strong (**ACID**) | Often eventual (**BASE**: Basically Available, Soft state, Eventual consistency) / tunable |
+| **Best Use Cases** | Banking, payments, ERP, e-commerce orders, accounting | Chat (WhatsApp), social feeds, IoT, real-time analytics, CMS |
+
+- **Performance & Selection Rule:** Neither is universally faster — speed depends on data model, indexes, hardware, and query patterns. Ask: *"What type of data does my app have, and how will it be accessed?"* Major apps (**Instagram, Facebook, YouTube**) use **Polyglot Persistence** (both SQL + NoSQL).
+
+---
+
+## 21. Database Indexing (`04:42:11`)
+
+- **Problem:** `SELECT * FROM users WHERE email = 'john@example.com'` across millions of rows without an index performs a **Full Table Scan** (top to bottom) -> slow responses and DB timeouts.
+- **Book Analogy:** Searching a 500-page book for the *"Database"* chapter without an Index page forces flipping pages `1..400`; an **Index** jumps straight to the page.
+- **How B-Tree / B+ Tree Indexing Works (200-User Walkthrough):**
+  - Query `user_id = 51` -> Root node (`50 | 100`) routes straight to the `50–100` middle branch (skipping `<50` and `>100`) -> Internal node (`75`) routes left (`50–60`) -> scans only ~10 leaf rows instead of 200!
+```sql
+CREATE INDEX idx_users_email ON users (email);
+```
+
+```mermaid
+flowchart TD
+    Q["Query: Find user_id = 51"] --> R["B-Tree Root (Splits: 50, 100)"]
+    R -->|"< 50"| L1["1 - 49 (Skipped)"]
+    R -->|"50 - 100"| M["Node (Split: 75)"]
+    R -->|"> 100"| R1["101 - 200 (Skipped)"]
+    M -->|"< 75"| ML["Leaf Bucket: 50 - 60 (Scan ~10 rows -> Found 51!)"]
+    M -->|">= 75"| MR["75 - 100 (Skipped)"]
+```
+
+- **Trade-Offs ("Indexes Are Not Free"):**
+  1. Consumes **extra disk storage** (increases cloud DB costs) & **extra RAM/cache**.
+  2. **Slows writes (`INSERT`, `UPDATE`, `DELETE`):** Every write must update *all* indexes on that table (`email_index`, `name_index`, `phone_index`).
+- **Best Practice:** Index only columns heavily used in `WHERE`, `JOIN`, `ORDER BY`, and `GROUP BY` on large tables. Design indexes from query patterns.
+
+---
+
+## 22. Database Sharding (`04:52:53`)
+
+- **Why Needed:** On YouTube/Instagram, 1 DB hits **RAM, Storage, Network Bandwidth, and CPU** limits (cannot scale vertically forever) and becomes a bottleneck / SPOF.
+- **Definition:** **Horizontal DB scaling** — split one huge DB into smaller **Shards**, each hosted on a **separate database server** (e.g., 100M users -> 4 shards of 25M each). Combined shards = complete dataset.
+- **Shard Key:** Chosen column (e.g., `user_id`) determining which shard stores/serves a record.
+
+```mermaid
+flowchart TD
+    App["Application / Router (Inspects Shard Key: user_id)"]
+    App --> S1[("Shard 1 DB: 1 - 25M")]
+    App --> S2[("Shard 2 DB: 25M - 50M")]
+    App --> S3[("Shard 3 DB: 50M - 75M")]
+    App --> S4[("Shard 4 DB: 75M - 100M")]
+```
+
+| Sharding Strategy | Mechanism & Transcript Example | Trade-Off / Pitfall |
+| :--- | :--- | :--- |
+| **1. Range-Based** | `0–1M -> S1`, `1M–2M -> S2`, `2M–3M -> S3` | Simple, but risks **hotspots** (e.g., newest ID range gets all writes) |
+| **2. Hash-Based** | `hash(shard_key) % N` (e.g., `n % 3`: `0->S1, 1->S2, 2->S3`) | Even spread, but adding shards forces massive resharding (fix: **Consistent Hashing**) |
+| **3. Geographical** | `India Shard`, `USA Shard`, `Europe Shard` | Low regional latency & data-residency compliance |
+
+- **Operational Challenges & Rule:** Cross-shard `JOIN`s and distributed transactions are expensive; rebalancing data is complex; backups/monitoring get harder; a bad shard key causes skew. **Shard last, not first** — exhaust indexing, caching, and replication first.
+
+---
+
+## 23. Database Replication (`05:05:05`)
+
+- **Sharding vs Replication:** Sharding **splits** different data subsets across servers; Replication **copies the exact same data** from a **Primary (Master) DB** to **Replica DBs** via a **Replication Log (`binlog / WAL`)**.
+- **4 Core Goals:**
+  1. **High Availability:** If Primary crashes, a Replica is **promoted** to minimize downtime.
+  2. **Read Scalability (90/10 Rule — Instagram):** Real apps see **~90% Reads (`GET`)** and **~10% Writes (`POST/PUT/DELETE`)** (e.g., `10,000` reads + `1,000` writes). Writes go to Primary; Reads spread across Replicas.
+  3. **Disaster Recovery:** Cross-region replicas survive regional outages.
+  4. **Better Performance:** Offloads reads so Primary focuses on writes.
+
+```mermaid
+flowchart LR
+    App["Application"] --> LB["Load Balancer"]
+    LB -->|"Writes (10%)"| Primary[("Primary / Master DB")]
+    LB -->|"Reads (90%)"| R1[("Replica DB 1")] & R2[("Replica DB 2")]
+    Primary -->|"Replication Log / WAL (1-5s Lag)"| R1 & R2
+```
+
+### Synchronous vs Asynchronous Replication
+- **Synchronous:** Primary waits until Replicas confirm the write before responding to the client -> strong consistency, zero data loss, **higher write latency**.
+- **Asynchronous:** Primary responds immediately and copies via Replication Log in the background (**1–5s lag**) -> **faster writes**, **temporary stale reads**, and small data-loss risk if Primary crashes before syncing completes.
+
+---
+
+## 24. Read Replica (`05:17:50`)
+
+- **Why Read Replicas:** On YouTube, regular viewing/commenting is **~100% Reads**; writes (`PUT` channel name) are rare. Sending 90M reads + 10M writes to 1 Primary DB causes maxed CPU, exhausted DB connections, and high I/O latency.
+- **Crucial Rule:** Read Replicas **never** accept direct app writes; they sync exclusively from Primary's transaction log (via async tasks/queues) and can live in other regions for lower latency and DR.
+- **Stale Read Walkthrough (`V0 -> "Danish"`, 3s Lag):** You update channel name via `PUT` on Primary. At **second 2**, another user queries a Read Replica (`GET`) and gets stale **`V0`** (*बासी डेटा*).
+  - **Fix:** Route **non-critical reads** to Read Replicas, and route **consistency-sensitive reads** (immediately after a write, bank balances, order status) to the **Primary DB**.
+
+```mermaid
+sequenceDiagram
+    participant U as User / App
+    participant P as Primary DB
+    participant Log as Replication Log (WAL)
+    participant R as Read Replica
+
+    U->>P: PUT Channel Name ("V0" -> "Danish")
+    P-->>U: Write Acknowledged
+    P->>Log: Record Change (3s async lag)
+    U->>R: Non-Critical GET (at t = 2s)
+    R-->>U: Returns Stale Data ("V0")
+    U->>P: Consistency-Sensitive GET
+    P-->>U: Returns Latest Data ("Danish")
+    Log->>R: Sync Completes (at t = 3s -> "Danish")
+```
+
+- **Read Replica is NOT a Backup:** Running `DELETE FROM users;` on Primary **replicates to all Read Replicas**, wiping them too! Keep **scheduled point-in-time backups** isolated from live traffic (ideally cross-region).
+
+| Feature | Read Replica | Database Backup |
+| :--- | :--- | :--- |
+| **Purpose** | Scale live `GET` read queries | **Disaster recovery** (regional outage, hack, accidental `DELETE`) |
+| **Updates** | Continuously synced via log | Scheduled snapshots (e.g., daily 9 AM) |
+| **Live App Queries** | Yes | **No** (isolated from live traffic) |
+
+---
+
+## 25. Database Partitioning (`05:33:56`)
+
+- **Definition:** Splitting a huge table into smaller **logical pieces inside the SAME database**.
+- **School Analogy:** Splitting **Class 7** into sections **7A, 7B, 7C, 7D** as enrollment grows while still belonging to Class 7.
+- **100M Row Example & Partition Pruning:** Split `1–25M`, `25–50M`, `50–75M`, `75–100M`. Querying `ID=76M` **skips rows 1–75M** and reads only Partition 4! On Amazon's 500M-row `orders` table (`2023–2026`), `WHERE order_date >= '2026-01-01'` uses **Partition Pruning** to scan only the `2026` partition.
+```sql
+CREATE TABLE orders (
+    id INT, user_id INT, amount INT, order_date DATE
+) PARTITION BY RANGE (order_date);
+
+CREATE TABLE orders_2024 PARTITION OF orders
+FOR VALUES FROM ('2024-01-01') TO ('2025-01-01');
+
+INSERT INTO orders (user_id, amount, order_date) VALUES (101, 500, '2026-05-10');
+```
+- **3 Types:** **Range** (dates, IDs), **List** (predefined values like `India`, `USA`, `UK` — moving a user between countries requires relocation), **Hash** (even distribution).
+- **Benefits & Challenges:** Faster queries, smaller indexes, cheap archival/deletion (drop old partition); **Challenges:** bad partition key -> skew, slow cross-partition queries, harder rebalancing, only speeds up queries filtering on the partition key.
+
+### Partitioning vs Sharding (Library & Chetan Bhagat Book Analogy)
+| Aspect | Database Partitioning | Database Sharding |
+| :--- | :--- | :--- |
+| **Structure** | **1 Database** with internal logical sections | **Multiple separate DB servers** |
+| **Library Analogy** | **1 Library** with `2024/2025/2026` sections inside | **3 Separate Libraries** (`Lib 1: 2024`, `Lib 2: 2025`, `Lib 3: 2026`) |
+
+```mermaid
+flowchart TB
+    subgraph Part["Partitioning (1 Library, Internal Sections)"]
+        DB["Single DB: Orders (500M rows)"] --> P1["2023"] & P2["2024"] & P3["2025"] & P4["2026"]
+    end
+    subgraph Shard["Sharding (3 Separate Libraries)"]
+        S1[("Shard 1 DB: 2024")]
+        S2[("Shard 2 DB: 2025")]
+        S3[("Shard 3 DB: 2026")]
+    end
+```
+
+---
+
+## 26. CAP Theorem (`05:49:08`)
+
+In a **distributed system**, you can guarantee at most **2 of 3**:
+1. **C — Consistency:** Every read returns the **latest successful write** (Bank Nodes 1, 2, 3 all show `₹8,000` after withdrawing `₹2,000` from `₹10,000`; 5s lag risks double-spending).
+2. **A — Availability:** Every request receives a valid (non-error) response (e.g., LB health checks route around failed nodes).
+3. **P — Partition Tolerance:** System keeps operating even when the network link between nodes breaks (Order Service & Payment Service stay operational despite link failure).
+
+- **Why `CA` is Unrealistic & You Must Choose `CP` or `AP`:** Network partitions (`P`) are unavoidable in distributed systems, so **`P` is mandatory**:
+  - **CP (Consistency + Partition Tolerance):** Refuses/blocks requests during partition rather than serving stale data -> **Banking System** (*"Link fail / Server down"*), payments, inventory, seat booking.
+  - **AP (Availability + Partition Tolerance):** Always responds (possibly stale, converging via **Eventual Consistency**) -> **YouTube App (`1,000` views) vs YouTube Studio (`990` views)**, feeds, likes. *(Cassandra & DynamoDB offer tunable consistency.)*
+
+```mermaid
+flowchart TD
+    CAP["Distributed System (Partition Tolerance P is Mandatory)"]
+    CAP --> CP["CP: Consistency + Partition Tolerance (Sacrifice Availability -> Banking, Seat Booking)"]
+    CAP --> AP["AP: Availability + Partition Tolerance (Eventual Consistency -> YouTube Views, Feeds, Likes)"]
+```
+
+---
+
+## 27. DB Transactions (`06:03:24`)
+
+- **Definition:** A **group of database operations treated as one logical unit** — either all succeed (**`COMMIT`**) or none take effect (**`ROLLBACK`**).
+```sql
+BEGIN;
+  UPDATE accounts SET bal = bal - 1000 WHERE id = 'A';  -- 5000 -> 4000
+  UPDATE accounts SET bal = bal + 1000 WHERE id = 'B';  -- 2000 -> 3000
+COMMIT;
+-- On Op 2 crash/failure after retries: ROLLBACK (refunds 1000 to A -> 5000)
+```
+- **UPI Example:** Debit `₹1,000` (Op 1) + Credit `₹1,000` (Op 2). Crash after Op 1 -> bank retries, then rolls back Op 1 (why pending UPI refunds take 1–2 working days).
+- **E-Commerce Order Example:** (1) Create Order -> (2) Reduce Stock by 2 -> (3) Create Payment. Payment cancel/crash -> Rollback restores stock (`+2`) and deletes order record.
+
+```mermaid
+sequenceDiagram
+    participant U as Sender (Bal: 5,000)
+    participant TX as UPI / DB Transaction Manager
+    participant F as Receiver (Bal: 2,000)
+
+    U->>TX: Send 1,000
+    TX->>U: Op 1: Deduct 1,000 (Bal -> 4,000)
+    TX-xF: Op 2: Credit 1,000 (Server Crash!)
+    Note over TX: Retries fail -> ROLLBACK
+    TX->>U: Undo Op 1 -> Credit 1,000 back (Bal -> 5,000)
+```
+
+---
+
+## 28. ACID Properties (`06:14:13`)
+
+| Letter | Property | Meaning & Real-World Example (₹5,000 Order / Last iPhone) | 1-Line Memory Question |
+| :--- | :--- | :--- | :--- |
+| **A** | **Atomicity** | **All or Nothing:** Mobile order reduces stock (`-1`), charges payment, creates order — if payment fails, rollback restores stock (`+1`). | *"What happens?"* |
+| **C** | **Consistency** | **Valid State:** Validation rules + Primary/Foreign keys enforce valid states (`balance >= 0`, no `-1` stock, no orphan payment). | *"Is it valid?"* |
+| **I** | **Isolation** | **Safe Concurrent Execution:** Only **1** user gets the last **1 iPhone** when two click Buy together; the other sees out-of-stock. | *"Who can see what?"* |
+| **D** | **Durability** | **Committed Data Survives:** Once `₹1,000` transfer commits, data survives an immediate DB server crash. | *"Will it stay?"* |
+
+---
+
+## 29. Isolation Levels (`06:25:30`)
+
+Controls what concurrent transactions can see (`UPDATE` = temporary in-txn change; `COMMIT` = permanent finalization; illustrated with BookMyShow last seat `A10`):
+- **3 Concurrency Anomalies:**
+  1. **Dirty Read:** Reading another txn's **uncommitted** change that later rolls back (`T1` sets `A10=Booked` uncommitted -> `T2` sees `Booked` and leaves -> `T1` rolls back to `Available` = lost business!).
+  2. **Non-Repeatable Read:** Same row read twice in the same txn gives two different values (`T2` reads `Available`, `T1` commits `Booked`, `T2`'s second `SELECT` sees `Booked`).
+  3. **Phantom Read:** Re-running a query in the same txn returns different **sets of rows** (e.g., new rows inserted in a range).
+
+| Isolation Level | Prevents | Real DB Defaults & Notes |
+| :--- | :--- | :--- |
+| **1. Read Uncommitted** | Nothing | Allows Dirty Reads; rarely used |
+| **2. Read Committed** | Dirty Reads | Sees committed data only. **Default in PostgreSQL & Oracle** |
+| **3. Repeatable Read** | Dirty + Non-Repeatable Reads | *"Same Txn = Same Read."* **Default in MySQL InnoDB** |
+| **4. Serializable** | All anomalies (incl. Phantom Reads) | Strict serial order; safest, slowest concurrency |
+
+```mermaid
+flowchart LR
+    RU["Read Uncommitted (Allows Dirty Reads)"] --> RC["Read Committed (No Dirty Reads; Allows Non-Repeatable)"]
+    RC --> RR["Repeatable Read (Same Txn = Same Read)"]
+    RR --> SR["Serializable (Strict Serial Order; Solves Phantoms)"]
+```
+
+---
+
+## 30. MVCC — Multi-Version Concurrency Control (`06:40:44`)
+
+- **Core Idea:** Instead of overwriting rows in place on `UPDATE` or deleting immediately, the DB keeps **multiple versions** (`v1`, `v2`). Result: **readers do not block writers and writers do not block readers**.
+- **Walkthrough:** Committed `v1 = 1,000` -> `T1` runs `UPDATE account SET balance = 1400` (creates uncommitted `v2 = 1,400`) -> `T2` (`Read Committed`) queries balance and receives **`v1 = 1,000`** immediately without blocking or seeing uncommitted `1,400` -> `T1` commits -> `v2` becomes active.
+- **Cleanup / Cost:** Old versions (`v1`) remain only while active transactions need them; once obsolete, background cleanup removes them (**`VACUUM` in PostgreSQL**; also used in MySQL InnoDB & Oracle). Trade-off: extra storage + cleanup overhead.
+
+```mermaid
+sequenceDiagram
+    participant T1 as T1 (Writer)
+    participant DB as MVCC Storage
+    participant T2 as T2 (Reader)
+
+    Note over DB: Committed v1 (Balance = 1000)
+    T1->>DB: UPDATE balance = 1400 (creates uncommitted v2)
+    T2->>DB: SELECT balance (Read Committed)
+    DB-->>T2: Serves v1 (1000) without blocking!
+    T1->>DB: COMMIT (v2 = 1400 becomes active)
+    Note over DB: Obsolete v1 cleaned up (e.g. VACUUM) once T2 ends
+```
+
+---
+
+## 31. Database Locking (`06:51:43`)
+
+- **Flow:** `Acquire Lock` -> `Execute Transaction` -> `Commit/Rollback & Release Lock`.
+- **Lock Types (Library Analogies):**
+  - **Shared Lock (S-Lock / Read):** Multiple readers hold S-locks simultaneously; blocks writers (*two friends reading one book; librarian cannot edit pages until both finish*).
+  - **Exclusive Lock (X-Lock / Write):** Single holder (`INSERT/UPDATE/DELETE`); blocks all S-locks and X-locks (*librarian locks book in a private room to edit*).
+- **Granularity:**
+  - **Table-Level:** Locks whole table (*locking an entire bookshelf for 1 page*) -> low bookkeeping, very low concurrency.
+  - **Row-Level:** Locks only target row(s) (*holding 1 specific book*) -> high concurrency (**default in InnoDB & PostgreSQL**).
+- **Deadlock:** `T1` holds Row A & wants Row B; `T2` holds Row B & wants Row A -> circular wait!
+  - **Resolution:** DB detects cycle, picks a **victim**, **rolls it back** (releasing its locks), and lets the other finish. **Prevention:** Acquire locks in consistent order, keep transactions short, retry victims.
+
+```mermaid
+flowchart LR
+    T1["T1 (Holds Lock A)"] -- "Waits for Lock B" --> T2["T2 (Holds Lock B)"]
+    T2 -- "Waits for Lock A" --> T1
+    Det["DB Deadlock Detector"] -. "Picks Victim (T2) -> Rolls Back -> T1 Proceeds" .-> T2
+```
+
+---
+
+# Module 5: Caching, CDN & Edge Computing
+
+## 32. Caching (`07:00:54`)
+
+- **Why Caching? (Study Room Analogy):** Apps like Instagram, LinkedIn, Netflix, and Swiggy must load in **<1s**. **Cupboard/Almirah = Database** (huge capacity, slow disk); **Study Desk = Cache (RAM)** (small capacity, right within arm's reach, microsecond access).
+- **Request Flow:** Client -> App checks **Cache first**:
+  - **Cache Hit:** Found in RAM -> returned in **microseconds**.
+  - **Cache Miss:** Not in cache -> App queries Primary DB -> writes result to Cache -> returns response (future reads become Cache Hits).
+- **Benefits & Catch:** Dramatically lower latency, higher throughput, lower DB load/cost; **Catch:** RAM is expensive and limited, requiring careful TTLs, invalidation, and eviction policies.
+
+```mermaid
+flowchart LR
+    Req["Request"] --> App["App Server"]
+    App -->|"1. Check Cache First"| Cache["Cache (RAM)"]
+    Cache -->|"Cache Hit (Microseconds)"| App
+    Cache -->|"Cache Miss"| DB[("Primary DB")]
+    DB -->|"2. Fetch & Populate Cache"| Cache
+```
+
+---
+
+## 33. Redis Cache (`07:04:15`)
+
+- **Redis:** Open-source **in-memory (RAM) key-value store** for caching, real-time processing, and messaging.
+- **Data Structures:** Strings, Lists, Sets, Hashes, **Sorted Sets** (plus TTL expiration per key).
+- **Optional Persistence:** **RDB snapshots** and **AOF (Append-Only File)** log (durability depends on configuration).
+```redis
+SET user:101 Rahul
+GET user:101                         # -> "Rahul"
+EXPIRE user:101 60                   # Auto-deletes after 60 seconds (TTL)
+SET lock:seat:H7 "srv1" NX PX 10000  # Atomic distributed lock with 10s TTL
+```
+- **Use Cases:** Caching (profiles, product pages, API responses), **Session storage**, **Leaderboards** (Sorted Sets), **Rate limiting** (IP/user counters), **Pub/Sub & queues**, **Distributed locks**.
+- **Rule:** Never move your entire DB into Redis; plan what to cache, TTL, and invalidation.
+
+---
+
+## 34. Cache Aside (`07:08:53`)
+
+- **Lazy Loading:** Cache sits aside as dumb storage (Cache & DB never talk directly). The **App Server** manages both and populates cache only on demand.
+```python
+data = cache.get(key)
+if data is None:          # Cache Miss
+    data = db.query(key)
+    cache.set(key, data, ttl=600)
+return data
+```
+- **Write Flow:** Update **DB first**, then **DELETE** the cache key (do *not* update the cache).
+- **3 Reasons to DELETE Instead of Update:**
+  1. **Race Conditions:** Two concurrent writes (`A` and `B`) could write `B` to DB and `A` to cache, leaving permanent mismatch.
+  2. **Avoid Waste:** Updated data might never be read again — don't waste RAM.
+  3. **Simplicity:** No extra serialization/compute.
+- **Pros & Cons:** Only requested data uses RAM; resilient (if cache dies, falls back to DB); suffers **Cold Start** (first reads slow) and **Stale Data** if invalidation fails (**Safety Net: always attach a TTL**). Best for **read-heavy** apps (profiles, products, blogs).
+
+---
+
+## 35. Write Through & Write Back (`07:13:22`)
+
+| Pattern | How Writes Work | Read/Write Speed | Consistency & Risk | Best For |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cache-Aside** | Update DB -> Delete Cache key | Fast after 1st read; normal write | Eventual (needs TTL) | Read-heavy: profiles, products, blogs |
+| **Write-Through ("Together")** | Write synchronously to **Cache AND DB**; return `OK` only after both succeed | Very fast reads; **slow writes** (2 sync ops) | **Strong** consistency; may cache unread keys | Consistency-critical: bank settings, orders, payments |
+| **Write-Back / Write-Behind ("Later")** | Write **only to Cache** -> instant `OK`; flush batches to DB async (10k Instagram likes -> **1 batched update**) | **Fastest writes** (RAM speed) | Eventual + **data-loss risk** if cache crashes before flush | Write-heavy: likes, views, analytics, logs, game scores |
+
+```mermaid
+flowchart TD
+    subgraph CA["Cache-Aside (Lazy Loading)"]
+        A1["App"] -->|"1. Read -> Miss"| C1["Cache"]
+        A1 -->|"2. Query DB"| D1[("DB")]
+        A1 -->|"3. Populate"| C1
+        A1 -.->|"Write: Update DB + DELETE Key"| D1
+    end
+    subgraph WT["Write-Through (Sync)"]
+        A2["App"] -->|"1. Sync Write"| C2["Cache"]
+        A2 -->|"1. Sync Write"| D2[("DB")]
+    end
+    subgraph WB["Write-Back (Async)"]
+        A3["App"] -->|"1. Write & Return OK"| C3["Cache"]
+        C3 -.->|"2. Async Batch Flush"| D3[("DB")]
+    end
+```
+
+- **Interview Tip:** Never call one pattern universally best — say *"It depends"*, and explain how production systems mix them.
+
+---
+
+## 36. Cache Stampede (`07:17:54`)
+
+- **Thundering Herd / Dog-Pile Effect:** During a midnight sale, "Top 10 Deals" (heavy 2s DB query) cached with a 5-min TTL expires at `05:00` -> **10,000 concurrent Cache Misses** fire the 2s query at the DB -> 100% CPU, connection exhaustion, timeouts, retries -> **DB crashes**, cache never refills!
+
+| Solution | Mechanism & Analogy | Notes / Caveats |
+| :--- | :--- | :--- |
+| **1. Locking (Single Flight)** | First miss acquires lock (with **lock TTL**!) and queries DB; others wait (*1 waiter enters kitchen with "Occupied" sign*) | Higher latency for waiters; requires distributed lock across servers |
+| **2. Request Coalescing** | Within 1 server, 500 concurrent misses share **1 DB query** (*teacher writes answer once on board for 40 students*) | Per-server only (20 servers = 20 queries); combine with Locking |
+| **3. TTL with Jitter** | Add random offset to TTLs (`4m40s, 5m10s, 5m25s`) so keys don't expire together (*workers leave 5:50–6:15 instead of crowding elevator at 6:00*) | **Almost zero drawbacks — always use it** |
+| **4. Early Probabilistic Refresh** | Probabilistically refresh before expiry (*refueling when needle nears Reserve*) | Occasional extra refreshes; harder logic |
+| **5. Stale-While-Revalidate** | Serve expired (stale) value immediately while 1 background job fetches fresh data (soft vs. hard TTL — *reading yesterday's newspaper until today's arrives*) | Built into browsers/CDNs; avoid for sensitive bank balances |
+| **6. Cache Warming** | Pre-populate hot keys before known events (sales) via background refresh jobs | Must know hot keys ahead of time |
+
+- **Production Best Practice:** Combine **TTL Jitter + Stale-While-Revalidate + Locking**.
+
+---
+
+## 37. Cache Eviction (`07:25:42`)
+
+- **Fridge Analogy:** A fixed-size 10-item fridge must evict entries when full to predict future demand from past access.
+- **LRU (Least Recently Used):** Evicts longest-untouched item (**Phone Recent Apps**).
+  - **Classic `O(1)` Interview Implementation:** **HashMap** (`key -> node` in `O(1)`) + **Doubly Linked List** (MRU at head, LRU at tail; access -> move to head; eviction -> drop tail).
+- **LFU (Least Frequently Used):** Evicts lowest access count (`A:5, B:2, C:1` -> new `D` evicts `C`; ties broken by **LRU**). Best for consistently popular items (top 100 products, banners).
+  - **Pitfall — Cache Pollution:** Old viral item (10 lakh hits) blocks new trending items forever -> **Fix: Frequency Decay** (gradually lowers old counts).
+- **Redis Policies (`maxmemory` + `maxmemory-policy`):** `noeviction` *(default, errors on writes)*, `allkeys-lru` *(most common)*, `volatile-lru` *(only keys with TTL)*, `allkeys-lfu`, `volatile-lfu`, `allkeys-random`, `volatile-ttl`. Redis uses **Approximated LRU/LFU** (random key sampling) to save RAM and has decay built into LFU.
+
+---
+
+## 38. CDN (`07:30:46`)
+
+- **Physical Distance Problem:** A Kolkata user hitting a US server pays `200–300 ms` per round trip across dozens of assets, overloading origins and inflating bandwidth bills.
+- **CDN (Content Delivery Network):** Geographically distributed cache of **Edge Servers** at **PoPs (Points of Presence)** (Mumbai, Delhi, Chennai, Singapore, London). DNS/Anycast routes to nearest PoP: **Hit** serves instantly; **Miss** fetches from Origin once and caches regionally (~90% origin load drop + **DDoS absorption** + PoP failover).
+
+```mermaid
+flowchart LR
+    U["User (Kolkata)"] -->|"DNS / Anycast"| PoP["Nearest CDN Edge (Mumbai PoP)"]
+    PoP -->|"Cache Hit (~90% of traffic)"| U
+    PoP -->|"Cache Miss -> Fetch & Cache"| Orig["Origin Server (US)"]
+```
+
+- **Pull vs Push CDN:** **Pull CDN** *(most common)* pulls automatically on first miss; **Push CDN** pre-uploads big planned releases (game patches, software updates, new series).
+- **Freshness & Cache Busting:** `Cache-Control: max-age=86400` or `no-store`. Update assets via **Purge/Invalidation** (slow/costly) or **Versioning / Cache Busting** (`app.v2.js` — **preferred**, automated by React/Next.js).
+- **What to Cache:** Static assets (images, videos, CSS, JS, fonts, streaming chunks — **Netflix, Hotstar**). **Never cache** user-specific dynamic data (cart, bank balance). **Providers:** Cloudflare, Akamai, AWS CloudFront, Fastly, Google Cloud CDN.
+
+---
+
+## 39. Edge Computing (`07:35:59`)
+
+- **Self-Driving Car Analogy:** At `80 km/h`, waiting for a distant cloud to say *"brake!"* causes a crash — computation must execute **on the edge**.
+- **CDN vs Edge Computing:** CDN moves **content** closer (simplest edge form); Edge Computing moves **computation (code execution)** closer (on-device, factory/cell-tower server, or CDN edge functions).
+- **4 Real-World Examples:** Self-driving cars (onboard sensor decisions), Smart CCTV (local motion detection, upload only important clips), Factory IoT sensors (instant local shutdown on overheating), Website Edge Functions (**Cloudflare Workers, AWS Lambda@Edge** for geo-redirects, token verification, A/B testing).
+- **Pros & Cons:** Millisecond latency, bandwidth savings, offline operation, privacy vs. limited edge CPU/RAM, managing thousands of nodes, wider attack surface, edge data consistency.
+- **Interview Line:** *"Run latency-sensitive work at the Edge, heavy processing in the Cloud."*
+
+---
+
+# Module 6: Messaging, Distributed Coordination & Consistency
+
+## 40. Message Queue (`07:39:36`)
+
+- **Swiggy 11 PM Biryani Order:** Clicking "Place Order" triggers restaurant notification, rider assignment, SMS, and invoice generation. If executed synchronously, the user waits ~30s, experiences **cascading failures** (if SMS service is down, you don't get biryani!), suffers **cumulative latency**, and creates **tight coupling** (adding Loyalty Points risks breaking Order Service).
+- **Analogy:** **Synchronous = Phone Call** (stay blocked until answered); **Asynchronous = WhatsApp Message** (send & continue). **Kitchen Analogy:** Waiter (**Producer**) clips order slip onto counter (**Queue**) -> Chef (**Consumer**) cooks at own pace.
+- **Tools:** **Apache Kafka, RabbitMQ, Amazon SQS**.
+- **Benefits:** Loose coupling, millisecond UI response (*"Order Placed"*), downtime resilience (SMS delivers once Notification Service recovers), **traffic spike shock absorber** (New Year's Eve / IPL Final), easy scaling & extensibility.
+
+```mermaid
+flowchart LR
+    U["User Taps Place Order"] --> OS["Order Service (Producer)"]
+    OS -->|"Returns in ms: Order Placed"| U
+    OS -->|"Enqueue: Order #12345"| MQ["Message Queue"]
+    MQ --> RS["Restaurant Service"] & DS["Delivery Service"] & NS["Notification Service"] & AS["Analytics Service"]
+```
+
+---
+
+## 41. YouTube Video Upload Message Queue (`07:44:50`)
+
+- **Scenario:** Upload a **2 GB video** -> within 2 seconds YouTube says *"Processing... You can close this tab"* (globally 5+ hours of video uploaded every minute).
+- **Critical Rule:** **Do NOT put the 2 GB video file in the queue.** Store the video in Object Storage, write DB (`status = processing`), and enqueue **only a small metadata message** (`{videoId, location, uploader}`).
+- **Pub/Sub Pattern (WhatsApp Group Analogy):** Upload Service publishes `video.uploaded` to a **Topic**. **Transcoding, Thumbnail, Copyright Check, and Subtitle** services all subscribe and run in parallel. Adding **AI Chapters** later requires zero changes to Upload Service.
+- **Competing Consumers (10 Bank Counters Analogy):** Split a 1-hr video into **10-second Segments** -> push into a segment queue -> hundreds of workers grab whichever segment is next (**Competing Consumer Pattern**, each segment processed once; why `360p` finishes before `4K`).
+- **Fault Tolerance & Event Chain:** Queue deletes a message only after **ACK**. If Segment #47's worker crashes, timeout re-queues it for another worker; corrupted segments failing after 2–3 retries go to a **Dead Letter Queue (DLQ)**. Completion triggers `video.published` -> Notifications, Search Indexing, and Recommendations (**Event-Driven Architecture**); queue depth triggers worker **Auto-Scaling**.
+
+```mermaid
+flowchart TD
+    UP["Upload Service"] -->|"Store 2GB File"| ST["Object Storage & DB (status=processing)"]
+    UP -->|"Publish: video.uploaded"| TOP["Pub/Sub Topic"]
+    TOP --> TR["Transcoding"] & TH["Thumbnail"] & CR["Copyright"] & SB["Subtitles"]
+    TR -->|"10s Segments"| SQ["Segment Queue (Competing Consumers)"]
+    SQ --> W1["Worker 1"] & W2["Worker 2"]
+    W1 -.->|"Corrupted after retries"| DLQ["Dead Letter Queue (DLQ)"]
+    TR -->|"video.published"| BUS["Event Bus"]
+    BUS --> NOTIF["Notifications"] & SRCH["Search Index"] & REC["Recommendations"]
+```
+
+---
+
+## 42. Kafka vs RabbitMQ (`07:51:30`)
+
+### RabbitMQ ("Smart Post Office / Courier Service")
+- Producer sends to an **Exchange** (direct, topic, fanout routing keys) -> routes into Queues -> Broker **pushes** to consumers -> **Deleted on ACK** (like a delivered courier parcel you cannot re-request). **Smart Broker, Simple Consumer.**
+
+### Apache Kafka ("Append-Only Diary / Newspaper Archive")
+- Built by **LinkedIn** as a **Distributed Event Streaming Platform**.
+- Events append to **Topics** (e.g., `orders`) split into **Partitions** across brokers (**scaling superpower -> millions of msgs/sec**).
+- Consumers **pull** at their own speed using an **Offset** (bookmark). Messages stay for a **retention period** (e.g., 7 days) even after reading -> supports **Replay** and independent **Consumer Groups** (e.g., Notification + new Analytics service reading the past 7 days). **Simple Broker, Smart Consumer.**
+
+```mermaid
+flowchart LR
+    subgraph RMQ["RabbitMQ (Smart Broker, Push)"]
+        RP["Producer"] --> EX["Exchange (Routing Keys)"] --> RQ1["Payment Q"] & RQ2["Email Q"]
+        RQ1 -->|"Push + Delete on ACK"| RC1["Consumer"]
+    end
+    subgraph KFK["Apache Kafka (Smart Consumer, Pull + Replay)"]
+        KP["Producer"] --> KT["Topic: orders"] --> P0["Partition 0"] & P1["Partition 1"]
+        P0 -->|"Pull via Offset (Retained 7d)"| CG1["Consumer Group: Notifs"]
+        P1 -->|"Replayable History"| CG2["Consumer Group: Analytics"]
+    end
+```
+
+| Feature | RabbitMQ | Apache Kafka |
+| :--- | :--- | :--- |
+| **Metaphor** | Smart Post Office / Courier | Append-Only Diary / Newspaper Archive |
+| **Delivery & Retention** | **Push**; **deleted** after ACK | **Pull** (via **Offset**); **retained** (e.g., 7 days) |
+| **Throughput** | Thousands msgs/sec | **Millions** msgs/sec (via Partitions) |
+| **Routing & Replay** | Flexible Exchange routing; **No replay** | Topic/Partition; **Yes (Replay)** |
+| **Best For** | Background jobs (emails, PDFs, image resize), complex routing | High-volume streams (clicks, logs, GPS), real-time analytics, replay |
+
+*(Many companies use **both** together; **Amazon SQS** is a popular managed alternative.)*
+
+---
+
+## 43. DLQ — Dead Letter Queue (`07:56:16`)
+
+- **Two Failure Types:** (1) **Transient** (network glitch, busy DB -> retry succeeds), (2) **Permanent / Poison Message** (corrupted JSON, missing `order_id` -> fails 100/100 times).
+- **Retry Protection:** Immediate retries cause a **Thundering Herd** crushing recovering gateways -> retry using **Exponential Backoff** (`1s -> 2s -> 4s...`) + **Jitter** (`4.2s`, `3.7s`, `4.5s`) + **Max Retries** (3–5 attempts).
+- **DLQ ("Parking Area for Failed Messages"):** Poison messages move out of the main queue into the **DLQ** so healthy traffic keeps flowing without losing customer orders.
+- **3-Step Workflow:** **1. Alert** engineers -> **2. Investigate** (bad payload vs code bug) -> **3. Redrive** back to main queue after fixing.
+- **Platform Support:** RabbitMQ (**Dead Letter Exchange / DLX**), AWS SQS (`maxReceiveCount` redrive policy), Kafka (custom **retry topic + DLQ topic**). Pair with **idempotent consumers** so retries never double-charge!
+
+```mermaid
+flowchart TD
+    MQ["Main Queue"] --> C["Consumer"]
+    C -->|"Success"| ACK["ACK (Done)"]
+    C -->|"Fail"| CHK{"Retries < Max (3-5)?"}
+    CHK -->|"Yes"| EB["Wait: Exponential Backoff + Jitter"] --> MQ
+    CHK -->|"No (Poison Message)"| DLQ["Dead Letter Queue (DLQ)"]
+    DLQ --> AL["1. Alert -> 2. Investigate -> 3. Redrive"] --> MQ
+```
+
+---
+
+## 44. Consistent Hashing (`08:00:14`)
+
+- **Modulo Hashing Flaw (`server = hash(key) % N`):** Spreading Instagram photos across 4 servers (`% 4`) breaks on Diwali when adding Server 5 (`% 5`): **almost all keys remap** (like reassigning every student in school sections A–D when adding Section E), triggering massive data migration / cache misses.
+- **Consistent Hashing (Hash Ring `0 to 2^32 - 1` / Clock + Tea Stall Analogy):**
+  1. Place servers and keys on a circular ring (`A@12:00, B@3:00, C@6:00, D@9:00`).
+  2. Hash key (`Photo X@4:00`) onto the ring and walk **clockwise** to the first server (`C@6:00`).
+  3. **Add/Remove Server (`E@5:00`):** Only keys in `3:00–5:00` shift from C to E — **only `~K/N` keys move** instead of nearly all!
+- **Skew Fix — Virtual Nodes (vnodes):** Place each physical server at multiple points (`A1, A2, A3`) around the ring (proportional to server capacity for heterogeneous hardware), just like a tea chain opening branches across the city.
+- **Used in:** **Amazon DynamoDB, Apache Cassandra, CDNs, Memcached clients, Load Balancers**.
+
+```mermaid
+flowchart LR
+    A["Server A (12:00)"] --> B["Server B (3:00)"] --> P["Photo X (4:00)"]
+    P -->|"Clockwise -> First Server"| E["New Server E (5:00): Only 3:00-5:00 (~K/N) moves"]
+    E --> C["Server C (6:00)"] --> D["Server D (9:00)"] --> A
+```
+
+---
+
+## 45. Distributed Lock (`08:04:46`)
+
+- **Problem:** Two buyers click Book on last seat `H7` on BookMyShow from separate phones hitting separate servers. A local server mutex only latches 1 door of a 4-door washroom — both servers book `H7`!
+- **Solution:** A centralized **Shared Lock Service** (**Redis, ZooKeeper, etcd** — the washroom key kept at reception).
+- **4 Critical Pitfalls & Fixes:**
+  1. **Holder Crashes:** Always attach a **TTL (expiry)** (e.g., `10s`, like a 14-day library loan).
+  2. **Wrong Owner Unlocks:** Store a **Unique Owner ID** and release atomically only if owner matches (e.g., Redis Lua check-and-delete).
+  3. **Lock Creation Race:** Use atomic commands (`SET lock:seat:H7 <owner> NX PX 10000`).
+  4. **Frozen Server / Stale Lock (Fencing Tokens):** Server 1 gets lock (`TTL 10s`, **Token `33`**) and freezes `15s` (GC pause) -> lock expires at `10s` -> Server 2 gets **Token `34`** and writes (`max_token = 34`) -> Server 1 wakes up with stale **`33`** -> DB rejects (`33 < 34`, like an expired bank queue token!).
+
+```mermaid
+sequenceDiagram
+    participant S1 as Server 1 (You)
+    participant LS as Lock Service (Redis/ZK)
+    participant S2 as Server 2 (Rahul)
+    participant DB as Database
+
+    S1->>LS: SET NX PX 10000 (H7)
+    LS-->>S1: Granted (Token = 33)
+    Note over S1: S1 Freezes 15s -> TTL Expires at 10s
+    S2->>LS: Acquire Lock (H7)
+    LS-->>S2: Granted (Token = 34)
+    S2->>DB: Book H7 (Token = 34)
+    DB-->>S2: OK (Max Token = 34)
+    S1->>DB: Wakes up -> Write with Stale Token 33
+    DB-->>S1: REJECTED (33 < 34)
+```
+
+---
+
+## 46. Two Phase Commit (2PC) (`08:09:07`)
+
+- **Cross-Node Atomicity:** Transfer `₹5,000` between **Mumbai DB** and **Delhi DB** coordinated by a **Coordinator** and **Participants**.
+- **Phase 1 (Prepare):** Coordinator sends `Prepare?` -> Participants lock data, write logs, and vote **`YES`** (binding promise: cannot abort unilaterally) or **`NO`**.
+- **Phase 2 (Commit / Abort):** All `YES` -> `COMMIT` (persist & release locks). Any `NO` / timeout -> `ABORT / ROLLBACK`. *(Marriage analogy: proceeds only if both sides say Yes.)*
+
+```mermaid
+sequenceDiagram
+    participant C as Coordinator
+    participant P1 as Mumbai DB
+    participant P2 as Delhi DB
+    C->>P1: Phase 1: Prepare?
+    C->>P2: Phase 1: Prepare?
+    P1-->>C: YES (Locked & Logged)
+    P2-->>C: YES (Locked & Logged)
+    C->>P1: Phase 2: COMMIT (or ABORT if any NO)
+    C->>P2: Phase 2: COMMIT
+    P1-->>C: ACK
+    P2-->>C: ACK
+```
+
+- **Drawbacks:** **Blocking** (Coordinator crash after `YES` leaves locks stuck forever), **SPOF**, **slow** (network hops + lock duration), unsupported by many modern NoSQL DBs/brokers. **Alternatives:** 3PC, **Saga Pattern**, **Paxos / Raft**.
+
+---
+
+## 47. Saga Pattern (`08:12:43`)
+
+- **Why Saga in Microservices:** Each service owns its DB; blocking 2PC locks kill throughput. A **Saga** is a sequence of **local transactions**; on failure, **Compensating Transactions** run in **reverse order** (new forward undo actions like **Refund**, not DB rollbacks).
+- **Food Order Flow:** `Order(PENDING)` -> `Payment(charge)` -> `Restaurant(rejects)` -> **Compensate:** `Payment(refund)` -> `Order(cancel)`.
+- **Choreography vs Orchestration:**
+  - **Choreography:** No boss; services emit & listen to events (`OrderCreated -> PaymentDone`). Best for **2–3 services**; hard to debug as flows grow.
+  - **Orchestration:** Central **Orchestrator** (**Temporal, Camunda, AWS Step Functions**) directs steps & compensations. Best for **complex multi-step workflows**.
+
+```mermaid
+flowchart LR
+    subgraph Choreography["Choreography (Event-Driven)"]
+        O1["Order"] -->|"OrderCreated"| P1["Payment"] -->|"PaymentDone"| R1["Restaurant"]
+        R1 -.->|"Rejected"| P1 -.->|"Refunded"| O1
+    end
+    subgraph Orchestration["Orchestration (Central Boss)"]
+        ORCH["Orchestrator"] <-->|"Create / Cancel"| O2["Order"]
+        ORCH <-->|"Charge / Refund"| P2["Payment"]
+        ORCH <-->|"Accept"| R2["Restaurant"]
+    end
+```
+
+| Feature | 2PC | Saga Pattern |
+| :--- | :--- | :--- |
+| **Mechanism** | Distributed locks + two-phase wait | Local commits + reverse compensating actions |
+| **Consistency** | Strong (atomic), blocking | Eventual, non-blocking |
+| **Resilience & Scale** | Fragile, slow | High resilience & scalability (ideal for microservices) |
+
+- **4 Watch-Outs:** (1) **Idempotent** compensations (never double-refund), (2) **Semantic Locks (`PENDING`)** to mitigate dirty reads, (3) Put **non-undoable steps (Email/SMS) last**, (4) Propagate a **Saga ID** across logs.
+
+---
+
+# Module 7: System Reliability & Resilience Patterns
+
+*(Reliability keeps systems standing during traffic surges, attacks, and dependency failures.)*
+
+## 48. Rate Limiter (`08:16:56`)
+
+- **Restaurant Bouncer Analogy:** 50-seat restaurant keeps a bouncer at the door; letting 500 rush in at once collapses the kitchen and ruins service for everyone.
+- **Definition:** Caps requests per client within a time window (e.g., `100 req/min`; `101st` rejected). Seen in OTP cooldowns (*"Try after 10 min"*), bank PIN locks (3–4 attempts), Twitter/GitHub/OpenAI quotas.
+- **4 Reasons:** **DDoS Protection**, **Brute-Force Prevention**, **Cost Control** (paid SMS/AI/payment APIs), **Fairness**.
+- **Placement & Implementation:** Place at **API Gateway** (**NGINX, Kong, AWS API Gateway** — never trust client-side checks). Keyed by **User ID, IP Address, or API Key**; store distributed counters atomically in **Redis (`INCR` + `EXPIRE`)**. Reject with HTTP **`429 Too Many Requests`** + **`Retry-After`** header.
+
+```mermaid
+flowchart LR
+    C["Client"] --> GW["API Gateway + Rate Limiter (Redis INCR + EXPIRE)"]
+    GW -->|"Allowed"| S["Backend Services"]
+    GW -->|"Over Limit"| R["429 Too Many Requests (Retry-After: 30)"]
+```
+
+---
+
+## 49. Rate Limiter Algorithms (`08:22:43`)
+
+1. **Token Bucket** *(Amazon, Stripe)*: Bucket capacity `10` refills at fixed rate (e.g., `2 tokens/sec`). Each request spends 1 token; idle periods accumulate up to 10 tokens -> **handles traffic bursts well**, low memory.
+2. **Leaky Bucket:** Requests queue (FIFO) and drip out at a **constant fixed rate** (`2 req/sec`); overflow drops. **Smooths spikes**, **does not allow bursts** (queued old requests delay urgent new ones). *(Contrast: Token Bucket allows bursts; Leaky Bucket smooths flow.)*
+3. **Fixed Window Counter:** Counter per fixed minute (`0–100`), resets at `:00`. **Flaw — Edge Burst:** `100` requests at `12:00:59` + `100` at `12:01:01` = **200 requests in 2 seconds**.
+4. **Sliding Window Log:** Stores every request's exact timestamp, deletes `>60s` old, counts remaining. **100% accurate**, zero edge burst, **high RAM usage**.
+5. **Sliding Window Counter** *(Cloudflare)*: Hybrid storing **2 counters** (`previous_window`, `current_window`):
+   - `estimated = current_count + previous_count * (overlap %)`
+   - *Example (`100/min`):* `prev = 80`, `current = 30`, `25%` (`15s`) into current minute (`75%` overlap) -> `30 + (80 * 0.75) = 90 < 100` -> **Allow**. Low memory + high accuracy (approx).
+
+| Need | Choose | Key Trade-Off |
+| :--- | :--- | :--- |
+| Allow short bursts | **Token Bucket** | Tuning capacity & refill rate |
+| Smooth constant load | **Leaky Bucket** | No bursts; old requests queue |
+| Simplest & cheapest | **Fixed Window Counter** | 2x Edge Burst flaw |
+| Exact 100% accuracy | **Sliding Window Log** | High RAM across millions of users |
+| Accuracy + low memory | **Sliding Window Counter** | Approximate estimate |
+
+---
+
+## 50. Circuit Breaker (`08:29:09`)
+
+- **Problem — Cascading Failure:** Payment Service hangs `30s` -> Order Service threads block -> upstream callers hang -> **entire app crashes**.
+- **Analogy:** Home **MCB / Fuse** trips during a power surge so wiring and TV/fridge don't burn.
+- **3 States:**
+  1. **Closed:** Normal flow; counts failures. Crossing threshold (e.g., `5/10` failures) trips to **Open**.
+  2. **Open:** **Fail fast** — returns error/fallback immediately without calling unhealthy service for cooldown (`30s`), protecting threads and giving downstream breathing room.
+  3. **Half-Open:** After `30s`, sends limited test calls. **Success -> Closed**; **Fail -> Open**.
+- **Fallback (Graceful Degradation):** Netflix Recommendations down -> show **Popular Movies**; Product Reviews down -> show cached/unavailable notice. **Tools:** Netflix Hystrix, **Resilience4j** (Java), **Polly** (.NET), **Istio/Envoy** service meshes. *Mantra: "Fail fast, recover gracefully."*
+
+```mermaid
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open : "Failures exceed threshold (e.g. 5/10)"
+    Open --> HalfOpen : "Cooldown elapsed (e.g. 30s)"
+    HalfOpen --> Closed : "Test requests succeed"
+    HalfOpen --> Open : "Test requests fail"
+```
+
+---
+
+## 51. Retry Pattern (`08:34:01`)
+
+- **Analogy:** Redialing a busy phone — silently recovers from **transient failures** (brief network glitch, DB blip, restarting node behind LB).
+- **When to Retry vs Do NOT Retry:**
+  - **YES (Retry):** Timeouts, network errors, **`503 Service Unavailable`**, **`429 Too Many Requests`**.
+  - **NO (Never Retry):** **`400 Bad Request`**, **`401 Unauthorized`**, **`403 Forbidden`**, **`404 Not Found`** (retrying a wrong password 50x never makes it right).
+- **Retry Storm:** `10,000` failed requests immediately retrying `3x` = `30,000` requests crushing a struggling server.
+- **5 Golden Rules:** (1) Cap **Max Retries** (`3–5`), (2) Wait via **Exponential Backoff + Jitter**, (3) Set **Per-Attempt Timeouts**, (4) Pair with **Circuit Breaker**, (5) Retry only **idempotent** operations (or attach idempotency keys) and obey **`Retry-After`**.
+
+---
+
+## 52. Exponential Backoff (`08:39:09`)
+
+- **Real-World Example:** Gmail *"Reconnecting in 5s -> 10s -> 30s"*. Fixed short delays crush recovering servers; fixed long delays frustrate users on 100ms blips.
+- **Formula & Cap:** `Wait Time = Base Delay * 2^attempt` (`1s -> 2s -> 4s -> 8s -> 16s...`). Always use **Capped / Truncated Exponential Backoff** (cap e.g., `30–60s` + max retries so doubling never hits 17 minutes, per Google Cloud docs).
+- **Thundering Herd Fix — Full Jitter (AWS Engineering Standard):** Randomize wait times (`sleep = random(0, min(cap, base * 2^attempt))`, e.g., `0.7s, 1.3s, 0.9s`) so `10,000` clients don't strike in synchronized waves.
+- **Rule:** Obey server `Retry-After` header if sent. *"Try fast, back off slowly, stay slightly random."*
+
+---
+
+## 53. Idempotency (`08:43:59`)
+
+- **Flipkart "Pay Now" Problem:** Tapping 3 times on flaky internet charges `₹2,000` 3 times!
+- **Analogies:** **Idempotent = Elevator Call Button** (1 or 10 presses = 1 elevator); **Non-Idempotent = TV Volume Up** (10 presses = +10 volume).
+- **HTTP Methods:** **`GET`**, **`PUT`** (`name=Rahul` 10x stays `Rahul`), **`DELETE`** (Order #101 stays deleted) are **Idempotent**. **`POST`** is **Non-Idempotent** (3 `POST`s create 3 payments/orders).
+- **Idempotency Key (Stripe Pattern):**
+  1. Client generates a fresh UUID (`Idempotency-Key: abcd-123`) per payment attempt and reuses it across retries (never reuse keys across different orders!).
+  2. Server checks DB: unseen -> acquire **DB Unique Constraint / Lock** (stops same-millisecond race double-charges!), charge once, save `key + result` with **TTL expiry**; seen -> skip charging and return saved result.
+
+```mermaid
+flowchart TD
+    CL["Client POST /pay (Idempotency-Key: abcd-123)"] --> SRV["Payment Server"]
+    SRV --> CHK{"Key Seen Before?"}
+    CHK -->|"No"| LOCK["DB Unique Constraint / Lock"] --> PAY["Charge Once + Store Result (with TTL)"] --> R1["Return Result"]
+    CHK -->|"Yes (Retry / Double-Click)"| R2["Skip Payment -> Return Stored Result"]
+```
+
+---
+
+# Module 8: Search Engines, AI/Vector Systems & Observability
+
+## 54. Elastic Search (`08:49:13`)
+
+### Why SQL Fails at Search
+Typing a typo like `iphone 15 covr` on Amazon/Flipkart returns `iPhone 15 Cover` ranked #1 in **<0.5s**. Running `SELECT * FROM products WHERE name LIKE '%cover%';` fails for **3 reasons**: (1) **Very slow** full-table scan across crores of rows, (2) **Zero typo tolerance** (`covr` = 0 results), (3) **No relevance ranking**.
+
+### Architecture, Terminology & Production Rule
+- Built on **Apache Lucene** to be **distributed, scalable**, storing **JSON documents** with a **REST API** (open-source fork/sibling: **OpenSearch**).
+- **DB Terminology Mapping:** `Document` = Row | `Index` = Table | `Node` = Single Server | `Cluster` = Server Fleet | `Shards` = Horizontal index slices across nodes | `Replicas` = Shard copies on other nodes for failover/reads.
+- **Capabilities:** Full-text search, **Fuzzy search** (typo tolerance), **Relevance scoring**, **Autocomplete**, **Aggregations** (sidebar brand counts), **Near Real-Time (~1s)**. Also powers **ELK Stack** (**E**lasticsearch + **L**ogstash + **K**ibana) and Wikipedia.
+- **Golden Rule:** **Never use Elasticsearch as your primary DB.** Keep source of truth in MySQL/PostgreSQL/MongoDB and sync asynchronously via **Kafka / CDC** (**Eventual Consistency**). *"Databases store data; Elasticsearch finds data."*
+
+```mermaid
+flowchart LR
+    App["App Service"] -->|"Writes (Source of Truth)"| PDB[("Primary DB: MySQL / Postgres / Mongo")]
+    PDB -->|"CDC / Events"| K["Kafka"]
+    K -->|"Async Index (~1s NRT)"| ES["Elasticsearch Cluster (Inverted Index)"]
+    App -->|"REST Search Queries"| ES
+```
+
+---
+
+## 55. Full Text Search (`08:54:53`)
+
+- **YouTube Example:** Searching `"how to learn system design fast"` returns `"Learning System Design Quickly for Beginners"` despite zero exact word matches!
+- **Exact Match vs Full-Text:** `WHERE city = 'Kolkata'` is all-or-nothing (good for IDs/emails); Full-Text Search analyzes text, handles forms/synonyms, and ranks by relevance.
+- **5-Step Text Analysis Pipeline** (e.g., `"The runners are running fast!"`):
+  1. **Tokenization:** Split words & strip `!` -> `["The", "runners", "are", "running", "fast"]`
+  2. **Lowercasing:** `["the", "runners", "are", "running", "fast"]`
+  3. **Stop-Word Removal:** Strip `the, is, are, a` -> `["runners", "running", "fast"]`
+  4. **Stemming / Lemmatization:** Root words (`runners/running/runs -> run`; lemmatization uses grammar: `better -> good`) -> `["run", "run", "fast"]`
+  5. **Synonyms:** `fast <-> quick`, `mobile <-> phone`.
+- **Golden Rule:** Run the **exact same analyzer** on both indexed documents and user queries (`"running shoes" -> ["run", "shoe"]`).
+- **Relevance Ranking & Extras:** **TF-IDF** (Term Frequency x Inverse Document Frequency — rare terms like `"system design"` outrank common `"tutorial"`) and Elasticsearch's **BM25**. Plus **Levenshtein Edit Distance** (`covr -> cover` = 1 edit) and **Phrase Search** (`"New York" != "York New"`).
+
+```mermaid
+flowchart LR
+    Raw["'The runners are running fast!'"] --> T["1. Tokenization"] --> L["2. Lowercase"] --> S["3. Stop Words"] --> St["4. Stem / Lemma -> run"] --> Sy["5. Synonyms (fast <-> quick)"]
+```
+
+---
+
+## 56. Inverted Index (`09:00:28`)
+
+- **Forward Index (`Document -> Words`):** Scanning 1 crore (10M) products for `LIKE '%red%'` hangs for 10 seconds on sale day.
+- **Textbook Analogy:** Flipping to the back index maps `Word -> Pages` (`"photosynthesis" -> [45, 112, 389]`).
+- **Structure (3 Products):** Sorted **Term Dictionary** (`O(log n)` lookup whether 3 docs or 3 crore!) -> **Posting List**:
+  - `red -> [1, 3]`, `running -> [1, 2]`, `shoe -> [1]`, `blue -> [2]`, `jacket -> [2]`, `cotton -> [3]`, `shirt -> [3]`.
+  - Query `"red running"`: `AND` = intersection `[1]`; `OR` = union `[1, 2, 3]`.
+- **Two Extra Secrets in Posting Lists:** **Term Frequency** (powers TF relevance ranking) and **Word Positions** (powers adjacent **Phrase Search** `"New York"`).
+- **Trade-Off (Library Catalog Analogy):** Millisecond **reads**, slower **writes** (every write updates multiple posting lists + consumes extra disk/RAM), explaining ~1s **Near Real-Time** refresh delay.
+
+---
+
+## 57. Vector Database (`09:06:46`)
+
+- **Keyword Search Limit:** Searching `"cheap phone for gaming"` shares zero words with `"Budget Smartphone with Powerful Processor"` (`car` != `automobile`).
+- **Embeddings (Google Maps Analogy):** AI embedding models convert text/images/audio into numeric **Vectors** across thousands of dimensions, creating a **"map of meaning"** where `"cheap phone"` and `"budget smartphone"` sit close together and `"aloo paratha recipe"` sits far away.
+- **Similarity Metrics:** **Cosine Similarity**, **Euclidean Distance**, **Dot Product**.
+- **Scaling with ANN (Approximate Nearest Neighbor — Chai Stall Analogy):** Trade 100% brute-force precision for **99% accuracy** at ultra-low latency using **HNSW** (graph-based) and **IVF** indexes.
+- **Options:** Dedicated (**Pinecone, ChromaDB, Milvus, Weaviate, Qdrant**) vs Vector-enabled DBs (**PostgreSQL `pgvector`, MongoDB Atlas Vector Search, Elasticsearch/OpenSearch, Redis, Amazon DynamoDB**). *(Verification Note: the transcript mentions DynamoDB adding native vector search in Aug 2026; verify current AWS docs before relying on it in production.)*
+- **Mantra:** *"Keyword search finds words; vector search finds meaning."* Best practice: **Hybrid Search** (Keyword + Vector).
+
+---
+
+## 58. What is RAG (`09:11:37`)
+
+- **3 Plain LLM Problems:** (1) **Knowledge Cutoff**, (2) **No Private Data** (internal HR policy: 18 leaves vs. hallucinated 30), (3) **Hallucinations** (predicting plausible words instead of truth).
+- **Why Not Prompt Stuffing or Fine-Tuning?** Context window limits, high cost/latency, lost-in-the-middle; fine-tuning teaches *style*, not constantly changing *facts*.
+- **Open-Book Exam Analogy:** **Retrieval** (find page) -> **Augmentation** (attach page to question) -> **Generation** (answer strictly from context with citations).
+
+```mermaid
+flowchart TB
+    subgraph Offline["1. Offline Ingestion Pipeline"]
+        D["Docs (PDF, Notion, Confluence)"] --> C["Chunking (~500 tokens + overlap)"] --> E["Embedding Model"] --> VDB[("Vector DB + Metadata")]
+    end
+    subgraph Online["2. Online Query Pipeline"]
+        Q["User Question"] --> QE["Same Embedding Model"] --> SS["Semantic Search (Top-K)"]
+        VDB -.->|"Top Chunks + Metadata"| SS
+        SS --> AUG["Prompt: 'Answer ONLY from context' + Chunks + Question"] --> LLM["LLM"] --> ANS["Grounded Answer + Page Citations"]
+    end
+```
+
+- **4 Real Causes of RAG Failure (Usually Retrieval, Not LLM) & Fixes:**
+  1. **Bad Chunking** (tables cut mid-way) -> Chunk by **headings/sections** with overlap.
+  2. **Missed Exact Codes (`ERR4021`)** -> **Hybrid Search** (Keyword + Vector).
+  3. **Weak Top-K Ranking** -> **Re-ranker** (fetch top 20, re-score, pass best 3).
+  4. **Data / Permission Leaks** (intern seeing salary sheets) -> **Metadata Filtering** *before* retrieval.
+- **Used in:** ChatGPT file uploads, Perplexity, Notion AI, GitHub Copilot, enterprise support bots.
+
+---
+
+## 59. Semantic Search (`09:18:04`)
+
+- Matches **intent and meaning** rather than exact keywords (`"how to improve website performance"` -> `"Techniques to make web applications faster"`).
+- **Vector Proximity Example:** `"I love programming"` and `"I enjoy writing code"` sit close together; `"I like eating pizza"` sits far away.
+- **End-to-End Pipeline:** Chunk 50-page docs -> embed with **same model** at index & query time -> store in Vector DB (**Pinecone, Weaviate, Qdrant, `pgvector`**) -> similarity search via **Cosine Similarity / Dot Product / Euclidean Distance** + **ANN (HNSW / IVF)**.
+- **Role:** Semantic search is the **retrieval half of RAG** and powers chatbots, product recommendations, documentation search, and enterprise search.
+
+| Search Type | Matches | Synonyms / Intent? | Exact IDs (`ERR4021`)? | Core Engine |
+| :--- | :--- | :--- | :--- | :--- |
+| **SQL Exact (`=`)** | Exact string | No | Best | B-Tree / Hash Index |
+| **Full-Text Search** | Normalized tokens, BM25 | Partially | Yes | **Inverted Index** |
+| **Semantic Search** | Embedding similarity | **Yes** | Weak alone | **Vector DB + HNSW/IVF** |
+| **Hybrid Search** | Combined score | **Yes** | **Yes** | Inverted Index + Vector DB |
+
+---
+
+## 60. Logging (`09:24:06`)
+
+- **Why Observability Matters (*"You can't fix what you can't see"*):** Without it at 2 AM across 50 servers, you learn of outages from user tweets, guess blindly, and restart servers without fixing root causes.
+- **3 Pillars of Observability:**
+  1. **Logs:** **What** happened (*"Order #123 payment failed: card declined"*).
+  2. **Metrics:** **How much** happened (*"5% error rate in last 5 min"*).
+  3. **Traces:** **Where** time went (*"3s inside Payment Service"*).
+- **Log Levels:** `DEBUG` (dev only — off in prod to save storage bills), `INFO`, `WARN`, `ERROR`, `FATAL`.
+- **Structured JSON Logging (vs Plain Text):**
+```json
+{"level": "error", "service": "payment", "user_id": 42, "order_id": 123, "trace_id": "abc-987", "msg": "payment failed"}
+```
+- **Centralized Pipeline (ELK Stack / Loki + Grafana):** 50 Server Log Agents -> **Kafka** (buffers spikes) -> **Elasticsearch** (stores/indexes) -> **Kibana** (UI).
+- **5 Production Rules:** JSON format; always attach `trace_id`; **never log passwords, cards, OTPs, or PII**; **Retention Policy** (hot -> archive to **S3**); **Sampling** high-volume successes while logging **100% of errors**.
+
+```mermaid
+flowchart LR
+    S["50 Servers + Log Agents"] --> K["Kafka (Spike Buffer)"] --> ES["Elasticsearch (Index)"] --> Kib["Kibana (Search UI)"]
+```
+
+---
+
+## 61. Monitoring (`09:29:14`)
+
+- **Logging = Reactive** vs **Monitoring = Proactive** (alerts before/as users leave at 3 AM).
+- **3 Monitoring Levels:** **1. Infrastructure** (CPU, RAM, disk at 95%, network), **2. Application** (RPS, latency, error rate), **3. Business Monitoring** (orders/min, payments/min — catches silent UI bugs like a broken "Buy" button when servers look green).
+- **Google SRE Four Golden Signals:** **Latency** (track success vs. failure latency separately!), **Traffic** (RPS), **Errors** (`5xx` rate), **Saturation** (how full CPU/queues are).
+- **Health Checks (`/health`):** LB polls and removes unhealthy nodes.
+- **Alerting & Alert Fatigue:** Alert on sustained conditions (*"Error rate > 5% for 5 consecutive minutes"*), separate **Critical (page/call)** vs **Warning (Slack)**, and ensure **every alert is actionable** (200 noisy alerts/day trains engineers to ignore real outages).
+
+---
+
+## 62. Metrics (`09:33:23`)
+
+- **Average Latency Trap:** 99 requests at `50ms` + 1 at `5,000ms` = `~100ms` average — hides a terrible 5s freeze! Always quote **P99 (Tail Latency)**, never average (in microservices, 1 user call hits 10–20 services, compounding slow tails).
+- **Metric Anatomy:** `Name` (`http_requests_total`) + `Value` (`1500`) + `Timestamp` + `Labels/Tags` (`service="payment", method="POST", status="500"`). Far cheaper/faster for dashboards than scanning 3.6 crore (36M) log lines/hour at 10k RPS.
+- **4 Metric Types:** **Counter** (only goes up; track rate), **Gauge** (goes up & down like speedometer: CPU, RAM, queue depth, active users), **Histogram** (buckets `<100ms, 100–500ms, >500ms` — **preferred** because aggregatable across servers), **Summary** (in-app percentiles — can't combine across servers).
+- **Pull vs Push:** **Pull (`Prometheus`)** scrapes `/metrics` (knows if service is down; needs **Service Discovery**); **Push (`StatsD, Datadog`)** suits short-lived 10s batch jobs (risks collector overload).
+- **TSDB & Downsampling:** Store in **Prometheus, InfluxDB, TimescaleDB** (append-only, time-range queries). Downsample: **10s** resolution (1 day) -> **5m** avg (1 month) -> **1h** avg (1 year) -> visualize in **Grafana** *(followed in series by Grafana & Distributed Tracing)*.
+
+```mermaid
+flowchart LR
+    Svc["Microservices (/metrics or Agent)"] -->|"Pull (Prometheus) or Push (StatsD/Datadog)"| TSDB["TSDB (Prometheus / InfluxDB / TimescaleDB)"]
+    TSDB -->|"Downsampling (10s -> 5m -> 1h)"| TSDB
+    TSDB -->|"Alertmanager"| Alert["Slack / PagerDuty"]
+    TSDB -->|"Visualization"| Graf["Grafana Dashboards"]
+```
+
+---
+
+# Appendix: Quick Revision & Interview Cheat Sheet
+
+## Master Production Architecture
+```mermaid
+flowchart TB
+    U["Clients (Web / Mobile)"] --> DNS["DNS (Geo-Routing / Failover)"]
+    DNS --> CDN["CDN (Static Media + Edge Functions)"]
+    CDN --> GW["API Gateway (Auth, Rate Limiter, Routing, Logs)"]
+    GW --> LB["Load Balancer (Health Checks)"]
+    LB --> SVC["Stateless Auto-Scaled Microservices (Circuit Breaker, Retry + Jitter, Idempotency)"]
+    SVC --> CACHE["Redis Cache (Cache-Aside / Write-Through / Distributed Lock)"]
+    CACHE -->|"Miss / Writes"| DBW[("Primary DB + Shards")]
+    DBW -->|"WAL / Binlog"| DBR[("Read Replicas")]
+    SVC --> MQ["Message Queue (Kafka / RabbitMQ + DLQ)"]
+    MQ --> WRK["Async Workers"]
+    DBW -->|"CDC / Kafka"| SRCH["Search (Elasticsearch / Vector DB)"]
+    SVC -.->|"Logs, Metrics, Traces"| OBS["Observability (ELK + Prometheus + Grafana + Alertmanager)"]
+```
+
+## How to Answer a "Design X" Interview Question
+1. **Clarify Functional Requirements (FR):** Core features users interact with.
+2. **Clarify Non-Functional Requirements (NFR):** Scale (users, QPS), latency, availability (`99.99%` = ~52 min downtime/year), consistency (`CP` vs `AP`).
+3. **Back-of-the-Envelope Estimates:** Read/write ratio (often 90/10), QPS, storage, bandwidth.
+4. **High-Level Diagram:** Clients -> DNS -> CDN -> API Gateway -> LB -> Stateless Services -> Cache -> DB + Queues.
+5. **Data Model & DB Choice:** SQL vs NoSQL justification, schemas, indexes, partitioning/sharding.
+6. **Scale & Reliability Deep Dive:** Replicas, caching patterns + stampede fixes, consistent hashing, async queues + DLQ, rate limiting, circuit breakers, retries + backoff + idempotency.
+7. **Trade-Offs & Observability:** CAP choices, cost vs latency, logs/metrics/traces/alerts (`P99` latency, Four Golden Signals).
+
+## Rapid-Fire One-Line Interview Answers
+| Question | Crisp Answer |
+| :--- | :--- |
+| **HLD vs LLD** | HLD = *what* to build (architecture, scaling); LLD = *how* to build (classes, schemas, APIs, code). |
+| **Monolith vs Microservices** | Single deployable unit vs independent domain services with own DBs; start monolith, split at scale. |
+| **Vertical vs Horizontal Scaling** | Bigger machine vs more machines; horizontal removes hardware ceilings and SPOF. |
+| **Stateful vs Stateless** | Stateless servers scale freely via JWTs or shared Redis; stateful breaks behind LBs without sticky sessions. |
+| **LB Algorithms** | Round Robin, Weighted RR (interleaved, saves cost), Least Connections, IP Hash (sticky sessions). |
+| **Forward vs Reverse Proxy** | Forward hides clients (filtering, VPN); Reverse hides servers (LB, SSL termination, DDoS). |
+| **API Gateway vs LB** | Gateway handles API-level routing, auth, rate limiting, transformation; LB distributes traffic across instances. |
+| **SQL vs NoSQL** | Rigid tables + JOINs + ACID vs flexible schema + horizontal scale + eventual/tunable consistency (BASE). |
+| **Database Index** | B-Tree/B+ Tree avoiding full scans; speeds reads, slows writes, uses disk/RAM. |
+| **Partitioning vs Sharding** | Logical splits inside 1 DB (Partitioning) vs separate DB servers (Sharding). |
+| **Replication & Read Replicas** | Copies for HA & 90% read scale; async lag causes stale reads (send critical reads to Primary); **not a backup**. |
+| **CAP Theorem** | Under network partitions (`P`), pick Consistency (`CP`, e.g., banking) or Availability (`AP`, e.g., YT views). |
+| **ACID & Isolation** | Atomicity, Consistency, Isolation, Durability; Dirty/Non-Repeatable/Phantom reads controlled by isolation tiers. |
+| **MVCC** | Row versioning so readers don't block writers and writers don't block readers (`VACUUM` cleans old versions). |
+| **Cache Patterns** | Cache-Aside (read-heavy, delete on write), Write-Through (consistent), Write-Back (write-heavy, data-loss risk). |
+| **Cache Stampede Fixes** | Locking (Single Flight + TTL), Request Coalescing, TTL Jitter, Early Refresh, Stale-While-Revalidate, Warming. |
+| **LRU Implementation** | HashMap + Doubly Linked List for `O(1)` get/put/eviction. |
+| **CDN & Edge Computing** | CDN caches static content at PoPs (Pull/Push, cache-busting versioning); Edge runs latency-sensitive code nearby. |
+| **Kafka vs RabbitMQ** | Retained pull log for high-throughput streaming & replay vs smart-routing push queue for background jobs. |
+| **Consistent Hashing** | Hash ring (`0..2^32-1`) + virtual nodes; only `~K/N` keys move on node changes. |
+| **Distributed Lock** | Shared store (Redis `SET NX PX` / ZK) + TTL + unique owner ID + monotonic **Fencing Token**. |
+| **2PC vs Saga** | Blocking atomic two-phase commit vs non-blocking local transactions with reverse compensating actions. |
+| **Rate Limiter Algorithms** | Token Bucket (bursts), Leaky Bucket (smooth), Fixed Window (edge burst), Sliding Log (exact), Sliding Counter (balanced). |
+| **Circuit Breaker & Retry** | Closed/Open/Half-Open fail-fast + fallback; retry only transient errors with capped Exponential Backoff + Jitter. |
+| **Idempotency** | Same effect on 1x or 10x calls; protect `POST` payments with unique `Idempotency-Key` + DB unique constraint. |
+| **Inverted Index & Search** | `Term -> Posting List` (`O(log n)` lookup, BM25, Levenshtein); Elasticsearch is NRT search, never primary DB. |
+| **Vector DB & RAG** | Embeddings + ANN (`HNSW/IVF`) for meaning search; RAG retrieves top chunks (Hybrid + Re-rank + Metadata filter) to ground LLMs. |
+| **Observability** | Logs (What), Metrics (How much — Counter/Gauge/Histogram, `P99` latency), Traces (Where); monitor 4 Golden Signals. |
+
+## Common Interview Pitfalls
+- Jumping straight to tools (Kafka, Redis, MongoDB) before clarifying FR & NFR.
+- Quoting **average latency** instead of **P99 tail latency**.
+- Treating a **Read Replica** as a backup or **Elasticsearch** as a primary database.
+- Retrying non-idempotent `POST` requests without an `Idempotency-Key` (double-charging users).
+- Caching without invalidation or TTL (or forgetting TTL Jitter on hot keys).
+- Sharding too early before exhausting indexing, caching, and read replicas.
