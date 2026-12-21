@@ -173,6 +173,7 @@
 ### Example: Designing Instagram (HLD vs LLD)
 
 #### HLD View ("Entire System Architecture")
+![instagram_hld](image.png)
 ```mermaid
 flowchart TD
     Clients["Clients (Mobile / Tablet / Desktop / Laptop)"] --> LB["Load Balancer (Distributes Traffic)"]
@@ -190,6 +191,7 @@ flowchart TD
 - **CDN Distance Example (US vs India):** If a user in the US uploads a video and a user in India watches it, fetching from US servers causes high latency. A **CDN** serves the video from a nearby Indian edge location for fast playback.
 
 #### LLD View ("Inside the Post Service")
+![insta-lld](image-1.png)
 - Interview question *"How will the Post Service be implemented?"* is an **LLD** question:
   1. **Classes & Fields:** `User` (`userId: Long`, `name: String`, `username: String`, `email: String`), `Post`, `Comment`, `Like`.
   2. **Methods:** `createPost(body)`, `deletePost()`, `updatePost()`, `likePost()`, `addComment()`.
@@ -197,15 +199,16 @@ flowchart TD
   4. **Endpoints:** `POST /v1/posts`, `GET /v1/posts`, `GET /v1/posts/:id` (path params).
   5. **Validations & Patterns:** Age/input checks, **Repository, Service Layer, Factory, DTO** patterns, and **Exception Handling**.
 
+### When to Use HLD vs LLD
+- **Use HLD when:** Planning initial architecture, deciding Monolith vs. Microservices, scaling, designing Cloud Architecture (**AWS, Azure, GCP**), ensuring high availability, or running architecture reviews.
+- **Use LLD when:** Developing new features, doing code reviews, building APIs, designing modules, or modeling database schemas.
+
 ### Analogy: Building a Shopping Mall
+![shopping-mall](image-2.png)
 | Perspective | Shopping Mall Decisions |
 | :--- | :--- |
 | **HLD ("What to build")** | Car/bike parking, number of floors (budget & requirements), elevator placement, food court location, overall layout. |
 | **LLD ("How to build")** | Exact door width & height (HLD says "put a door"), wall cement/sand/material ratios (HLD says "build a wall"), electrical wiring, room internals. |
-
-### When to Use HLD vs LLD
-- **Use HLD when:** Planning initial architecture, deciding Monolith vs. Microservices, scaling, designing Cloud Architecture (**AWS, Azure, GCP**), ensuring high availability, or running architecture reviews.
-- **Use LLD when:** Developing new features, doing code reviews, building APIs, designing modules, or modeling database schemas.
 
 ---
 
