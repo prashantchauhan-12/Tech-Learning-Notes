@@ -286,6 +286,7 @@ sequenceDiagram
 *(Asked in ~80% of System Design interviews.)*
 
 ### Monolithic Architecture
+![monolith-img](image-4.png)
 - **All components** (UI, Business Logic, Auth, Payments, DB Access, APIs) live in **one codebase** (single repo), share **one database**, and deploy/scale as **one unit**.
 - **5 Problems:**
   1. **Tight Coupling & Team Blocking:** 10 devs in one repo block each other (e.g., Payment devs wait on Auth devs in Amazon's codebase).
@@ -299,17 +300,7 @@ sequenceDiagram
 - **Fault Isolation:** Payment Service calls Notification Service via API; even if Notification Service is down, **the payment succeeds**.
 - **Polyglot Tech:** User Service in **Node.js**, Payment Service in **Java Spring Boot**, another in **Python**.
 
-```mermaid
-flowchart LR
-    Client["Client"] --> GW["API Gateway"]
-    GW --> US["User Service (Node.js)"] --> UDB[("User DB")]
-    GW --> PS["Payment Service (Java Spring Boot)"] --> PDB[("Payment DB")]
-    GW --> PrS["Product Service"] --> PrDB[("Product DB")]
-    GW --> OS["Order Service"] --> ODB[("Order DB")]
-    GW --> NS["Notification Service (Python)"] --> NDB[("Notification DB")]
-    PS -. "API Call" .-> NS
-    US -. "API Call" .-> PrS
-```
+![ms-img](image-3.png)
 
 ### Comparison & Decision Guide
 | Dimension | Monolithic | Microservices |
