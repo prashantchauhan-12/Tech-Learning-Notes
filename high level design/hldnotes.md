@@ -448,6 +448,8 @@ sequenceDiagram
 | **`PATCH`** | **Partial update** of specific fields | `PATCH /users/1` (update only `address` or `email`) | **Usually** *(unless relative increment)* |
 | **`DELETE`** | Delete an existing resource | `DELETE /users/1` -> `"User deleted successfully"` | **Yes** |
 
+Idempotent --> an operation that produces the same result whether you run it once or multiple times
+
 ### HTTP Status Code Families
 
 ![status-code](image-7.png)
