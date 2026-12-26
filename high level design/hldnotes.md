@@ -296,11 +296,13 @@ sequenceDiagram
   5. **Wasteful Scaling:** Must scale the whole app even if only Payments is busy.
 
 ### Microservices Architecture
+![ms-img](image-3.png)
+
 - Splits the app into **small, independent services** per feature/domain, each with its **own codebase** and **own database** (no shared DB bottleneck), deployed/scaled independently, communicating via **APIs** (Axios/gRPC) -> **Loose Coupling**.
 - **Fault Isolation:** Payment Service calls Notification Service via API; even if Notification Service is down, **the payment succeeds**.
 - **Polyglot Tech:** User Service in **Node.js**, Payment Service in **Java Spring Boot**, another in **Python**.
 
-![ms-img](image-3.png)
+
 
 ### Comparison & Decision Guide
 | Dimension | Monolithic | Microservices |
@@ -326,6 +328,7 @@ sequenceDiagram
 - **Myth 2 — "Internet traffic runs mainly on satellites":** Virtually all global internet traffic travels through **undersea fiber optic cables** laid along ocean floors, transmitting data as **light signals** (much faster than electrical signals). Satellites serve remote regions and specialized links.
 
 ### Step-by-Step Request Lifecycle (`www.google.com`)
+![internet-works](image-5.png)
 1. You enter `www.google.com` and press Enter (network round-trip takes milliseconds; total page load ~2–3 seconds).
 2. **Browser Cache:** Browser first checks if website resources/IP are already cached locally.
 3. **Local Network -> ISP:** If not cached, the request leaves over Wi-Fi/mobile data to your **ISP (Internet Service Provider)** (e.g., **Jio, Airtel, BSNL**).
@@ -333,15 +336,7 @@ sequenceDiagram
 5. **Server Processing & Packets:** The server prepares the response. Large responses (webpages, images, videos) are **not** sent as one giant blob; they are split into small chunks called **Packets**. Each packet can travel an independent route across the network and is **reassembled in the exact original order** on your device — making the internet both **fast** and **resilient** to link failures.
 6. **Rendering:** The browser parses and renders **HTML, CSS, and JavaScript** onto your screen.
 
-```mermaid
-flowchart LR
-    B["Browser (Checks Local Cache)"] --> Net["Wi-Fi / Mobile Network"]
-    Net --> ISP["ISP (Jio / Airtel / BSNL)"]
-    ISP --> R["Routers & Undersea Fiber Optic Cables (Light Signals)"]
-    R --> S["Destination Server (Prepares Response)"]
-    S --> P["Data Split into Packets (Independent Routes)"]
-    P --> B2["Browser Reassembles Packets in Order & Renders HTML/CSS/JS"]
-```
+![data-travel-in-internet](image-6.png)
 
 ---
 
@@ -454,6 +449,8 @@ sequenceDiagram
 | **`DELETE`** | Delete an existing resource | `DELETE /users/1` -> `"User deleted successfully"` | **Yes** |
 
 ### HTTP Status Code Families
+
+![status-code](image-7.png)
 | Range | Meaning | Common Codes & Scenarios |
 | :--- | :--- | :--- |
 | **`1xx`** | Informational | `100 Continue` (rare in standard app APIs) |
