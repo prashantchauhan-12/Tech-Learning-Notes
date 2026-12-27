@@ -870,7 +870,7 @@ Traffic flows as `Users -> Load Balancer -> AWS Auto Scaling Group (ASG) -> EC2 
   - **RAM / Memory Utilization** (e.g., scaling when total fleet memory usage crosses `20 GB` out of `8 GB + 16 GB = 24 GB`).
   - **Request Count per Target** (incoming HTTP requests per server).
   - **Queue Length** (pending messages in SQS/Kafka waiting for worker processing).
-![auto-scaling](image-9.png)
+![auto-scaling](image-10.png)
 ```mermaid
 flowchart TD
     U["Users"] --> LB["Load Balancer (ALB / ELB) + Health Checks"]
