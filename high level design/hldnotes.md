@@ -636,26 +636,83 @@ flowchart TB
 
 ## 16. Forward & Reverse Proxy (`03:37:35`)
 
-| Aspect | Forward Proxy (Client-Side) | Reverse Proxy (Server-Side) |
-| :--- | :--- | :--- |
-| **Placement** | `Client -> Forward Proxy -> Internet -> Server` | `Client -> Internet -> Reverse Proxy -> Servers` |
-| **Hides** | **Client** IP & identity from servers | **Backend Server** IPs & topology from clients |
-| **Controlled By** | Client's organization (or user via **VPN**) | Server / application owner |
-| **Use Cases** | Web filtering (company blocks YouTube/FB), privacy, client caching (viral videos), access control, **VPN** (user-controlled bypass of local/geo blocks like CapCut) | Load balancing, **SSL termination** (central HTTPS certs/decryption), server caching, security, **DDoS protection** |
-| **Tools** | Corporate proxies, VPNs | **NGINX, HAProxy, Apache, Cloudflare** |
+### Core Idea: Same Concept, Opposite Sides
+A **Proxy** is an intermediary server sitting between clients and destination servers to inspect, filter, cache, route, or secure network traffic. Both a **Forward Proxy** and a **Reverse Proxy** act as middlemen, but they sit on **opposite sides** of the connection and serve completely different purposes:
+- **Forward Proxy (Client-Side):** Sits in front of **clients (users)** and acts on their behalf when making outbound requests to the internet.
+- **Reverse Proxy (Server-Side):** Sits in front of **backend servers** and intercepts incoming requests from the internet before passing them to the appropriate internal server.
+
+---
+
+### 1. Forward Proxy (Client-Side)
+When you use a forward proxy, your device sends its request to the proxy server instead of directly to the target website. The proxy evaluates the request against its rules, forwards it to the target server using **the proxy's own IP address**, and returns the response back to you. **To the destination website, it looks like the request came from the proxy—not you.**
+
+**How It Is Used:**
+1. **Anonymity & Privacy:** Hides the client's real IP address and geographic location from external destination servers.
+2. **Content Filtering & Access Control:** Used by schools, workplaces, and corporate networks to enforce policies and block employees or students from visiting restricted sites (e.g., `youtube.com`, `facebook.com`, or malicious domains) before the request ever reaches the internet.
+3. **Bypassing Geo-Restrictions, Censorship & VPNs:** Routes requests through a proxy in another region to access blocked or region-locked content.
+   - **How a VPN Relates:** A **VPN** is a type of forward proxy where **control lies with the user** instead of an organization—allowing you to bypass corporate, ISP, or regional blocks (e.g., accessing restricted apps like CapCut).
+4. **Caching Outbound Requests:** If many users in an office or network request the same large file or viral content (e.g., a trending MrBeast video getting millions of views), the forward proxy caches it locally to save external bandwidth and speed up load times.
+5. **Web Scraping:** Prevents rate-limiting or IP bans by rotating outbound requests across a pool of forward proxy IP addresses.
+
+---
+
+### 2. Reverse Proxy (Server-Side)
+When you visit a modern website, your request almost always hits a reverse proxy first rather than the actual application server. The reverse proxy decides which internal backend server should handle the request, fetches the response, and sends it back to you. **To the client, it looks like the reverse proxy *is* the destination server**—clients never see internal server IPs or topology.
+
+**How It Is Used:**
+1. **Load Balancing:** Distributes incoming traffic evenly across a cluster of backend servers so no single server is overwhelmed, ensuring high availability and fault tolerance.
+2. **Security, DDoS Mitigation & WAF:** Shields internal server IPs and architecture from direct exposure. Absorbs **DDoS** floods and often integrates a **Web Application Firewall (WAF)** to block SQL injection, XSS, and malicious bots.
+3. **SSL / TLS Termination:** Handles the CPU-intensive work of decrypting incoming HTTPS requests and encrypting outgoing responses centrally—offloading SSL certificates and TLS overhead from backend application servers.
+4. **Caching & Compression:** Caches frequently requested static/API responses (images, CSS, JS) and compresses payloads (e.g., **Gzip, Brotli**) to reduce latency and server load.
+5. **API Gateway & Path Routing:** Routes requests to different internal microservices based on URL path (e.g., `/api/auth` -> Authentication Service, `/api/payments` -> Billing Service).
+- **Common Tools:** **NGINX, Apache HTTP Server, Cloudflare, AWS Application Load Balancer (ALB), HAProxy, Envoy**.
+
+---
+
+### End-to-End Proxy Architecture & IP Visibility Flow
 
 ```mermaid
 flowchart LR
-    subgraph ClientNet["Client Side"]
-        C1["Client 1"] --> FP["Forward Proxy"]
-        C2["Client 2"] --> FP
+    subgraph ClientNet["Client Side (Controlled by User / Org)"]
+        C1["Client 1 (Real IP Hidden)"] --> FP["Forward Proxy / VPN"]
+        C2["Client 2 (Real IP Hidden)"] --> FP
     end
-    FP -->|"Hides Client IP"| Net["Internet"]
-    Net -->|"Hides Server IP"| RP["Reverse Proxy (NGINX / HAProxy)"]
-    subgraph ServerNet["Server Side"]
-        RP --> WS1["Web Server 1"] & WS2["Web Server 2"]
+    FP -->|"1. Outbound via Proxy IP (Filters / Caches / Hides Client)"| Net["Internet"]
+    Net -->|"2. Hits Public Entry Point (Server IPs Hidden)"| RP["Reverse Proxy (NGINX / Cloudflare / ALB / HAProxy)"]
+    subgraph ServerNet["Backend Infrastructure (Controlled by App Owner)"]
+        RP -->|"SSL Terminated, WAF Checked, Routed"| WS1["Backend Server 1"]
+        RP -->|"Load Balanced"| WS2["Backend Server 2"]
     end
 ```
+
+```mermaid
+sequenceDiagram
+    participant C as Client (IP: 10.0.0.5)
+    participant FP as Forward Proxy (IP: 203.0.113.9)
+    participant RP as Reverse Proxy (IP: 198.51.100.1)
+    participant S as Internal Server (IP: 172.16.0.12)
+
+    C->>FP: Request target site (checks filter/cache)
+    FP->>RP: Forwards using Proxy IP 203.0.113.9 (Client IP hidden!)
+    Note over RP: SSL Termination + WAF + Rate Limit + Cache Check
+    RP->>S: Routes internally to 172.16.0.12 (Server IP hidden from internet!)
+    S-->>RP: Internal Response
+    RP-->>FP: Compressed Encrypted Response (Client sees Reverse Proxy as server)
+    FP-->>C: Delivers Response to Client
+```
+
+---
+
+### Quick Comparison: Forward Proxy vs Reverse Proxy
+
+| Feature | Forward Proxy | Reverse Proxy |
+| :--- | :--- | :--- |
+| **Placement** | `Client -> Forward Proxy -> Internet -> Server` | `Client -> Internet -> Reverse Proxy -> Backend Servers` |
+| **Protects / Represents** | **Clients** (Users) | **Servers** (Backends) |
+| **Hides Identity Of** | The **client's IP & location** from destination servers | The **backend servers' IPs & topology** from clients |
+| **Who Configures It** | The client (VPN) or internal network admin (org/school) | The website / application owner |
+| **Primary Goal** | Privacy, outbound filtering, bypassing blocks, outbound caching, scraping rotation | Load balancing, security/DDoS/WAF, SSL offloading, response caching/compression, routing |
+| **Examples / Tools** | Corporate/school proxies, VPNs | NGINX, Apache HTTP Server, Cloudflare, AWS ALB, HAProxy, Envoy |
 
 ---
 
