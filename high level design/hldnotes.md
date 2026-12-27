@@ -718,26 +718,61 @@ sequenceDiagram
 
 ## 17. API Gateway (`03:48:39`)
 
-A **single entry point** between clients and backend microservices (`Client -> API Gateway -> Load Balancers -> Microservice Instances`).
-- **Problems Solved:** Eliminates hardcoding multiple microservice URLs in the frontend (breaks on `v1 -> v2` or URL changes), duplicated Auth/Rate Limiting/CORS across services, and tight coupling.
-- **6 Responsibilities:**
-  1. **Routing:** `/users -> User Service`, `/orders -> Order Service`, `/payment -> Payment Service` behind one common endpoint (`/api/gateway`).
-  2. **Authentication & Authorization:** Central JWT validation; invalid/missing token immediately returns **`401 Unauthorized`**.
-  3. **Rate Limiting:** Caps requests/user/minute (e.g., 5/min) to block floods.
-  4. **Centralized Logging & Monitoring:** Logs timestamp, HTTP method, path, user ID, status code, request rate, and latency.
-  5. **Request/Response Transformation:** Adapts schema mismatches (e.g., frontend `"userId": 101` -> backend `"id": 101`).
-  6. **Caching & SSL Termination.**
-- **Tools:** **Kong, AWS API Gateway, NGINX**.
-- **API Gateway vs LB:** Gateway manages **API-level logic** (which microservice, auth, throttling); LB manages **traffic distribution** across healthy instances of a service.
+### Definition
+- An **API Gateway** acts as a **single, unified entry point** between external clients (web, mobile, third-party apps) and internal backend microservices.
+- **Primary Request Flow:** `Client -> API Gateway -> Load Balancers -> Microservice Instances` *(Note: an alternative placement puts a Load Balancer in front of the API Gateway tier, though `Client -> API Gateway -> LB -> Microservices` is most common in production.)*
+
+### Core Problems Solved
+Without an API Gateway, clients must talk directly to individual microservice URLs, creating major bottlenecks:
+1. **Eliminates Hardcoded Service URLs:** The frontend no longer tracks dozens of separate service addresses. When an API upgrades (`v1 -> v2`) or a service changes host/port, only the gateway updates—preventing broken client apps.
+2. **Removes Duplicated Cross-Cutting Logic:** Instead of repeating authentication, rate limiting, logging, and CORS handling across every microservice, the gateway centralizes them in one place.
+3. **Decouples Frontend & Backend:** Shields internal microservice topology, protocols, and refactoring from external consumers, lowering maintenance overhead.
+
+### The 6 Key Responsibilities
+1. **Request Routing (Reverse Proxying):**
+   - Exposes a single base endpoint (e.g., `/api/gateway`) and routes incoming calls by URL path, headers, or HTTP method:
+     - `/users` -> **User Service**
+     - `/orders` -> **Order Service**
+     - `/payment` -> **Payment Service**
+     - `/notifications` -> **Notification Service**
+2. **Authentication & Authorization:**
+   - Performs centralized token verification (**JWT validation** or OAuth2 checks) at the edge before requests ever reach internal services.
+   - Missing, expired, or invalid tokens are rejected immediately with **`401 Unauthorized`**.
+3. **Rate Limiting & Throttling:**
+   - Caps requests per user/client per time window (e.g., `5 requests/minute`) to protect backend services from spikes, bots, and DDoS floods—returning **`429 Too Many Requests`** when exceeded.
+4. **Centralized Logging & Monitoring:**
+   - Records uniform telemetry across all incoming traffic in one place: **timestamp**, **HTTP method**, **request path**, **user ID**, **response status code**, **request rate**, and **latency**.
+5. **Request & Response Transformation:**
+   - Bridges contract/schema mismatches between frontend payloads and internal microservices (e.g., translating `"userId": 101` from the frontend into `"id": 101` for a backend service, or aggregating multiple service responses into one payload).
+6. **Caching & SSL/TLS Termination:**
+   - **Caching:** Caches frequently requested read responses at the gateway layer to reduce backend load and latency.
+   - **SSL Termination:** Decrypts incoming HTTPS traffic at the gateway so internal service-to-service communication avoids redundant cryptographic overhead.
 
 ```mermaid
 flowchart LR
-    C["Client (/api/gateway)"] --> AG["API Gateway (Auth, Rate Limit, Logging, Transform, Cache, Routing)"]
+    C["Client (/api/gateway)"] --> AG["API Gateway (Routing, JWT Auth -> 401, Rate Limit -> 429, Logging, Transform, Cache, SSL)"]
     AG -->|"/users"| LBU["LB (User)"] --> U1["User 1"] & U2["User 2"]
     AG -->|"/orders"| LBO["LB (Order)"] --> O1["Order 1"] & O2["Order 2"]
     AG -->|"/payment"| LBP["LB (Payment)"] --> P1["Payment 1"]
+    AG -->|"/notifications"| LBN["LB (Notification)"] --> N1["Notification 1"]
 ```
 
+### Popular API Gateway Tools
+- **Kong:** Open-source, plugin-driven, built on NGINX/OpenResty.
+- **AWS API Gateway:** Fully managed serverless gateway in AWS.
+- **NGINX / NGINX Plus:** High-performance reverse proxy & API gateway.
+- **Spring Cloud Gateway / Envoy:** Common in Java/Spring and cloud-native service mesh ecosystems.
+
+### API Gateway vs. Load Balancer
+
+| Dimension | API Gateway | Load Balancer (LB) |
+| :--- | :--- | :--- |
+| **Primary Role** | Manages **API-level business & security logic** (deciding *which* microservice handles a request). | Manages **network/traffic distribution** (deciding *which instance* of a service handles a request). |
+| **Key Features** | Path routing, JWT auth, rate limiting, payload transformation, logging, API versioning. | Health checks, round-robin / least-connections routing, failover across replicas. |
+| **OSI Layer** | **Layer 7** (Application Layer — inspects paths, headers, tokens, payloads). | **Layer 4** (Transport — TCP/UDP) or **Layer 7** (HTTP/HTTPS). |
+| **Position in Flow** | Sits at the outer edge in front of all microservices. | Typically sits between the API Gateway and multiple replicas of a specific service. |
+
+> **Interview Tip:** If asked *"Where do you handle authentication/authorization and rate limiting in a microservices architecture?"* -> Answer: **At the API Gateway**, centralizing cross-cutting checks before traffic hits Load Balancers and microservice instances.
 
 ---
 
@@ -835,7 +870,7 @@ Traffic flows as `Users -> Load Balancer -> AWS Auto Scaling Group (ASG) -> EC2 
   - **RAM / Memory Utilization** (e.g., scaling when total fleet memory usage crosses `20 GB` out of `8 GB + 16 GB = 24 GB`).
   - **Request Count per Target** (incoming HTTP requests per server).
   - **Queue Length** (pending messages in SQS/Kafka waiting for worker processing).
-
+![auto-scaling](image-9.png)
 ```mermaid
 flowchart TD
     U["Users"] --> LB["Load Balancer (ALB / ELB) + Health Checks"]
