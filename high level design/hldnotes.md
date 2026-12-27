@@ -738,15 +738,42 @@ flowchart LR
     AG -->|"/payment"| LBP["LB (Payment)"] --> P1["Payment 1"]
 ```
 
+
 ---
 
 ## 18. Service Discovery (`04:03:32`)
 
-- **Problem:** Microservices scale horizontally across dynamic IPs/ports (e.g., Payment on `:1021, :1022, :1023`). Hardcoding `axios.get("http://IP:PORT")` fails if 1 of 5 instances crashes.
-- **Solution — Service Registry (`Netflix Eureka`, `Consul`, `etcd`, `ZooKeeper`):**
-  1. Instances **register** on startup and send periodic **heartbeats ("I am alive"**, e.g., every 1 min).
-  2. If `:22` stops sending heartbeats, the Registry removes `:22`, keeping healthy list `[:21, :23]`.
-  3. Caller (Order Service) queries Registry -> gets `[:21, :23]` -> load-balances (e.g., Round Robin) across healthy instances.
+### Core Idea: A Live Phonebook for Microservices
+**Service Discovery** is the mechanism that lets microservices automatically locate and talk to each other in a distributed system **without hardcoding IP addresses or port numbers** (e.g., avoiding fragile calls like `axios.get("http://10.0.0.21:1021")`).
+
+In cloud and containerized environments (Kubernetes, AWS, Spring Cloud), service instances spin up, scale out, crash, and restart constantly—so their `IP:Port` locations change dynamically. Service discovery solves this by maintaining a live, automated registry of healthy instances.
+![service-discovery](image-8.png)
+
+### How It Works (4 Steps)
+1. **Service Registration:** When an instance starts (e.g., `Payment Service` at `10.0.0.21:3002`), it registers its `IP:Port` and metadata with a central **Service Registry**.
+2. **Health Checks / Heartbeats:** Registered instances send periodic **heartbeats ("I am alive"**, e.g., every 1 minute) or get pinged by the registry. If an instance (say `:22`) crashes and misses heartbeats, the registry automatically removes it so traffic isn't sent to a dead node (leaving `[:21, :23]`).
+3. **Service Lookup (Discovery):** When `Order Service` needs `Payment Service`, it queries the registry by logical name (`payment-service`).
+4. **Routing & Communication:** The registry returns only currently healthy instances, and `Order Service` (with a Load Balancer algorithm like Round Robin) routes the request to one of them.
+
+### Client-Side vs Server-Side Discovery
+
+| Pattern | How It Works | Pros & Cons | Examples |
+| :--- | :--- | :--- | :--- |
+| **Client-Side Discovery** | Caller queries the **Service Registry** directly, gets the healthy instance list, and picks one using a built-in load balancer. | **Pro:** Fewer network hops. **Con:** Couples discovery & LB logic to client code/SDK. | Netflix Eureka + Spring Cloud LoadBalancer, Consul |
+| **Server-Side Discovery** | Caller sends requests to a **Load Balancer / Router** at a fixed address; the router queries the Registry and forwards to a healthy node. | **Pro:** Client stays simple and language-agnostic. **Con:** Extra network hop & router component. | Kubernetes Services (`kube-proxy` / CoreDNS), AWS ALB/ELB, NGINX |
+
+```mermaid
+flowchart LR
+    subgraph ClientSide["Client-Side Discovery"]
+        OS1["Order Service + Built-in LB"] -->|"1. Query healthy list"| SR1["Service Registry"]
+        OS1 -->|"2. Call directly"| P1["Payment Instances (:21, :23)"]
+    end
+    subgraph ServerSide["Server-Side Discovery"]
+        OS2["Order Service"] -->|"1. Fixed address"| LB["Load Balancer / Router"]
+        LB <-->|"2. Lookup healthy list"| SR2["Service Registry"]
+        LB -->|"3. Forward"| P2["Payment Instances (:21, :23)"]
+    end
+```
 
 ```mermaid
 sequenceDiagram
@@ -757,14 +784,25 @@ sequenceDiagram
     participant OS as Order Service + LB
 
     P21->>SR: Heartbeat ("I am alive")
-    P22--xSR: Missed Heartbeat (Down)
+    P22--xSR: Missed Heartbeat (Crashed)
     P23->>SR: Heartbeat ("I am alive")
     Note over SR: Removes :22 -> Healthy List [:21, :23]
-    OS->>SR: Query Payment Service instances
+    OS->>SR: Lookup "payment-service"
     SR-->>OS: Returns [:21, :23]
-    OS->>P21: Call 1 (Round Robin)
-    OS->>P23: Call 2 (Round Robin)
+    OS->>P21: Request 1 (Round Robin)
+    OS->>P23: Request 2 (Round Robin)
 ```
+
+### Why It Matters
+- **No Hardcoded Config:** Zero manual IP edits during deployments or scaling.
+- **Seamless Auto-Scaling:** Newly spun-up instances register themselves and receive traffic within seconds.
+- **Fault Tolerance:** Dead instances are automatically deregistered, preventing cascading failures.
+
+### Popular Tools
+- **Netflix Eureka:** Popular in Java / Spring Boot microservices (client-side discovery).
+- **HashiCorp Consul:** Multi-cloud registry with built-in health checks and DNS/HTTP APIs.
+- **Kubernetes DNS / CoreDNS:** Built-in server-side discovery assigning stable DNS names (e.g., `payment-service.default.svc.cluster.local`) to dynamic Pods.
+- **Apache ZooKeeper / etcd:** Distributed key-value stores often powering service coordination and discovery under the hood.
 
 ---
 
