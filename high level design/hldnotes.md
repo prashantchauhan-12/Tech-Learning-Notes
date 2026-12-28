@@ -1334,25 +1334,44 @@ Every reliable DB transaction rests on **ACID** *(expanded with full examples in
 
 ## 29. Isolation Levels (`06:25:30`)
 
-Controls what concurrent transactions can see (`UPDATE` = temporary in-txn change; `COMMIT` = permanent finalization; illustrated with BookMyShow last seat `A10`):
-- **3 Concurrency Anomalies:**
-  1. **Dirty Read:** Reading another txn's **uncommitted** change that later rolls back (`T1` sets `A10=Booked` uncommitted -> `T2` sees `Booked` and leaves -> `T1` rolls back to `Available` = lost business!).
-  2. **Non-Repeatable Read:** Same row read twice in the same txn gives two different values (`T2` reads `Available`, `T1` commits `Booked`, `T2`'s second `SELECT` sees `Booked`).
-  3. **Phantom Read:** Re-running a query in the same txn returns different **sets of rows** (e.g., new rows inserted in a range).
+### Definition & Core Trade-Off
+- **Isolation Levels** govern the degree to which concurrent database transactions are isolated from one another—specifically defining **what intermediate or committed changes made by one active transaction are visible to other concurrent transactions**.
+- **Key Mental Model (`UPDATE` vs. `COMMIT`):**
+  - `UPDATE` / `INSERT` / `DELETE` = temporary, uncommitted in-transaction change.
+  - `COMMIT` = permanent finalization visible to the outside world.
+- **Core Trade-Off:** Higher isolation prevents subtle data-corruption bugs (**concurrency anomalies**) at the cost of lower concurrency throughput and higher locking/retry overhead.
 
-| Isolation Level | Prevents | Real DB Defaults & Notes |
-| :--- | :--- | :--- |
-| **1. Read Uncommitted** | Nothing | Allows Dirty Reads; rarely used |
-| **2. Read Committed** | Dirty Reads | Sees committed data only. **Default in PostgreSQL & Oracle** |
-| **3. Repeatable Read** | Dirty + Non-Repeatable Reads | *"Same Txn = Same Read."* **Default in MySQL InnoDB** |
-| **4. Serializable** | All anomalies (incl. Phantom Reads) | Strict serial order; safest, slowest concurrency |
+### The 3 Concurrency Anomalies *(BookMyShow Seat `A10` Walkthrough)*
+1. **Dirty Read:**
+   - **What Happens:** Transaction `T2` reads an **uncommitted** change made by `T1` that `T1` later rolls back.
+   - **Walkthrough:** `T1` runs `UPDATE seats SET status = 'Booked' WHERE seat = 'A10'` (payment still processing, not yet committed). `T2` queries seat `A10`, sees `'Booked'`, and the user abandons booking. Seconds later, `T1`'s payment fails and rolls back `A10` to `'Available'`—causing lost business because `T2` acted on uncommitted data.
+2. **Non-Repeatable Read (Fuzzy Read):**
+   - **What Happens:** Reading the **exact same row twice** inside the same transaction returns **two different values** because another transaction committed an update in between.
+   - **Walkthrough:** Inside `T2`, the first `SELECT` reads `A10 = 'Available'`. Meanwhile, `T1` books `A10` and executes `COMMIT`. When `T2` re-reads `A10` later in the same transaction, it now sees `'Booked'`.
+3. **Phantom Read:**
+   - **What Happens:** Re-running the **same range/filter query** within a single transaction returns a **different set of rows** because another concurrent transaction inserted or deleted rows matching the `WHERE` condition and committed.
+   - **Walkthrough:** `T2` runs `SELECT * FROM seats WHERE row = 'A' AND status = 'Available'` and gets 3 rows. Before `T2` finishes, `T1` inserts (or releases) another row in Row `A` and commits. Re-running the same range query inside `T2` reveals a new "phantom" row.
+
+### The 4 Standard SQL Isolation Levels
+
+| Isolation Level | Prevents | Allows | Real DB Defaults & Key Notes |
+| :--- | :--- | :--- | :--- |
+| **1. Read Uncommitted** | **Nothing** | Dirty Reads, Non-Repeatable Reads, Phantom Reads | Transactions can read uncommitted changes from other transactions. Rarely used except rough non-critical counts. |
+| **2. Read Committed** | **Dirty Reads** | Non-Repeatable Reads, Phantom Reads | Guarantees a transaction only sees data that has been **`COMMIT`ted**. **Default in PostgreSQL, Oracle, and SQL Server.** |
+| **3. Repeatable Read** | **Dirty + Non-Repeatable Reads** | Phantom Reads *(per ANSI SQL standard)* | *"Same Transaction = Same Read"* — takes a consistent snapshot so re-reading a row returns the same value throughout the transaction. **Default in MySQL (InnoDB)** *(InnoDB's MVCC + Next-Key Locking also prevents most Phantom Reads in practice)*. |
+| **4. Serializable** | **All Anomalies** (Dirty, Non-Repeatable, Phantom) | None | Executes transactions as if they ran **strictly one after another** (serial order). Safest integrity, lowest concurrency & highest lock/retry overhead. |
 
 ```mermaid
 flowchart LR
-    RU["Read Uncommitted (Allows Dirty Reads)"] --> RC["Read Committed (No Dirty Reads; Allows Non-Repeatable)"]
-    RC --> RR["Repeatable Read (Same Txn = Same Read)"]
-    RR --> SR["Serializable (Strict Serial Order; Solves Phantoms)"]
+    RU["1. Read Uncommitted (Allows Dirty, Non-Repeatable, Phantom)"] --> RC["2. Read Committed (Prevents Dirty; Default: Postgres/Oracle/SQL Server)"]
+    RC --> RR["3. Repeatable Read (Same Txn = Same Read; Default: MySQL InnoDB)"]
+    RR --> SR["4. Serializable (Strict Serial Order; Prevents All Anomalies)"]
 ```
+
+### Practical Concurrency Control Mechanisms
+- **Pessimistic Locking (`SELECT ... FOR UPDATE`):** Explicitly locks the target row (e.g., seat `A10`) on read so no other transaction can modify or book it until the holder commits or rolls back—ideal for high-contention ticket booking or inventory checkout.
+- **Optimistic Concurrency Control (Version Column):** Reads a `version` number without locking (`WHERE seat = 'A10' AND version = 1`), and updates conditionally (`SET status = 'Booked', version = 2 WHERE seat = 'A10' AND version = 1`); if `0` rows are affected, the application retries.
+- **MVCC (Multi-Version Concurrency Control):** Used by PostgreSQL and MySQL InnoDB to retain timestamped row versions so **readers never block writers and writers never block readers** under `Read Committed` and `Repeatable Read`.
 
 ---
 
