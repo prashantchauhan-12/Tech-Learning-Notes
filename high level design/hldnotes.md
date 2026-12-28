@@ -1594,30 +1594,88 @@ flowchart LR
 
 ## 34. Cache Aside (`07:08:53`)
 
-- **Lazy Loading:** Cache sits aside as dumb storage (Cache & DB never talk directly). The **App Server** manages both and populates cache only on demand.
+### Definition
+- **Cache-Aside (Lazy Loading)** is the most widely used caching pattern where the **Cache sits independently alongside the Database** as passive ("dumb") storage—the Cache and Database **never communicate directly** with each other.
+- Instead, the **Application Server** orchestrates all reads and writes between both layers, populating the cache **on demand** only when data is actually requested.
+
+### Read Flow *(Lazy Loading Walkthrough)*
 ```python
-data = cache.get(key)
-if data is None:          # Cache Miss
-    data = db.query(key)
-    cache.set(key, data, ttl=600)
-return data
+def get_user(key):
+    data = cache.get(key)            # 1. Check Cache first
+    if data is None:                 # 2. Cache Miss
+        data = db.query(key)         # 3. Query Primary DB
+        cache.set(key, data, ttl=600)# 4. Populate Cache with TTL (e.g., 10 mins)
+    return data                      # 5. Return data (subsequent reads = Cache Hit)
 ```
-- **Write Flow:** Update **DB first**, then **DELETE** the cache key (do *not* update the cache).
-- **3 Reasons to DELETE Instead of Update:**
-  1. **Race Conditions:** Two concurrent writes (`A` and `B`) could write `B` to DB and `A` to cache, leaving permanent mismatch.
-  2. **Avoid Waste:** Updated data might never be read again — don't waste RAM.
-  3. **Simplicity:** No extra serialization/compute.
-- **Pros & Cons:** Only requested data uses RAM; resilient (if cache dies, falls back to DB); suffers **Cold Start** (first reads slow) and **Stale Data** if invalidation fails (**Safety Net: always attach a TTL**). Best for **read-heavy** apps (profiles, products, blogs).
+1. **Cache Hit:** `cache.get(key)` returns the value immediately in sub-millisecond time—the database is never touched.
+2. **Cache Miss:** `cache.get(key)` returns `None`, so the application queries the Primary DB, writes the result into Redis/Memcached with a **TTL**, and returns it to the user.
+
+### Write Flow: Why You Should DELETE Instead of Update
+When data is created or modified, the application follows **Invalidate-on-Write**:
+1. Write the updated record to the **Primary Database** first.
+2. **DELETE (`DEL` / `INVALIDATE`)** the corresponding key from the cache—do **not** overwrite/update the cached value directly.
+
+**3 Crucial Reasons to DELETE Instead of Update:**
+1. **Prevents Race Conditions:** If two concurrent updates (`Write A` and `Write B`) happen simultaneously, `Write B` might finish updating the DB *after* `Write A`, while `Write A`'s slower network call overwrites the cache *after* `Write B`—leaving stale data (`A`) permanently stuck in the cache while the DB holds `B`. Deleting the key forces the next read to fetch the true latest DB value (`B`).
+2. **Avoids Wasting RAM & Compute:** Updated records might never be read again soon (e.g., updating a rarely viewed settings field). Lazy loading ensures RAM is spent only when someone actually requests that key next.
+3. **Simplicity:** Avoids duplicating complex serialization, DTO mapping, or aggregation logic on the write path—the read path already knows how to build and cache the object cleanly.
+
+```mermaid
+sequenceDiagram
+    participant App as App Server
+    participant Cache as Redis / Memcached
+    participant DB as Primary Database
+
+    Note over App,DB: READ PATH (Lazy Loading)
+    App->>Cache: 1. cache.get("user:101")
+    Cache-->>App: Miss (None)
+    App->>DB: 2. SELECT * FROM users WHERE id=101
+    DB-->>App: Returns User Data
+    App->>Cache: 3. cache.set("user:101", data, ttl=600)
+
+    Note over App,DB: WRITE PATH (Invalidate-on-Write)
+    App->>DB: 1. UPDATE users SET name='Rohit' WHERE id=101
+    DB-->>App: Write OK
+    App->>Cache: 2. DEL "user:101" (Do NOT overwrite!)
+```
+
+### Pros, Cons & Mitigations
+
+| Aspect | Details |
+| :--- | :--- |
+| **Pros** | **1. Memory Efficient:** Only actively requested ("hot") data consumes expensive RAM. **2. High Resilience:** If the cache cluster crashes or restarts, the system doesn't go down—requests gracefully fall back to the Primary DB while the cache warms back up. **3. Simple Data Model:** Cached objects don't have to match raw DB table schemas 1:1 (you can cache pre-joined/computed API payloads). |
+| **Cons & Mitigations** | **1. Cold Start Penalty:** The very first request after boot, eviction, or invalidation suffers a Cache Miss (3 hops: check cache -> query DB -> write cache). *Mitigation: Pre-warm critical keys before traffic spikes.* **2. Stale Data Risk:** If the app updates the DB and crashes before deleting the cache key (or a dev forgets `DEL`), stale data lingers. *Safety Net: **Always attach a TTL** (e.g., `ttl=600`) so stale entries expire automatically.* **3. Scattered App Logic & Cache Stampede:** Every write path must remember invalidation, and hot-key expiry causes simultaneous DB hits (*Mitigation: singleflight/mutex lock or jittered TTLs — Section 36*). |
+
+### Best Use Cases
+- Ideal for **read-heavy workloads** where data changes infrequently compared to how often it is viewed: **user profiles**, **e-commerce product pages**, **blog posts/articles**, and **configuration/catalog metadata**.
 
 ---
 
 ## 35. Write Through & Write Back (`07:13:22`)
 
-| Pattern | How Writes Work | Read/Write Speed | Consistency & Risk | Best For |
-| :--- | :--- | :--- | :--- | :--- |
-| **Cache-Aside** | Update DB -> Delete Cache key | Fast after 1st read; normal write | Eventual (needs TTL) | Read-heavy: profiles, products, blogs |
-| **Write-Through ("Together")** | Write synchronously to **Cache AND DB**; return `OK` only after both succeed | Very fast reads; **slow writes** (2 sync ops) | **Strong** consistency; may cache unread keys | Consistency-critical: bank settings, orders, payments |
-| **Write-Back / Write-Behind ("Later")** | Write **only to Cache** -> instant `OK`; flush batches to DB async (10k Instagram likes -> **1 batched update**) | **Fastest writes** (RAM speed) | Eventual + **data-loss risk** if cache crashes before flush | Write-heavy: likes, views, analytics, logs, game scores |
+### Overview
+While **Cache-Aside** focuses on populating the cache during *reads*, **Write-Through** and **Write-Back** define how data enters the cache during **writes**—trading off **write latency**, **data consistency**, and **durability**.
+
+### 1. Write-Through ("Together" / Synchronous)
+- **How It Works:** Every write is sent **synchronously** to **both** the Cache and the Primary Database (e.g., User `101` renames `Rahul -> Rohit`: app runs `SET user:101 Rohit` AND `UPDATE users SET name='Rohit' WHERE id=101`). The application returns `OK` to the client **only after both writes succeed**.
+- **Read & Write Speed:**
+  - **Reads:** Very fast (`Cache Hit` immediately after any write—zero cold start on newly written items).
+  - **Writes:** Slower (higher latency because every write pays the cost of **two synchronous I/O operations**: Cache write + DB write).
+- **Consistency & Risk:**
+  - **Strong Consistency:** Cache and DB are always in sync—never serves stale data after a write, and data stays safe in DB if the cache crashes.
+  - **Memory Bloat Risk:** Every written item lands in RAM even if nobody ever reads it again. *(Mitigation: Pair with an **LRU eviction policy** and **TTLs** so unread entries evict automatically.)*
+- **Best For:** Consistency-critical workflows where stale reads cannot be tolerated—such as **bank app name/account settings**, **order creation/status**, **payment records**, and **inventory counts**.
+
+### 2. Write-Back / Write-Behind ("Later" / Asynchronous)
+- **How It Works:** The application writes **only to the Cache (RAM)** and returns `OK` to the client immediately. A background sync worker/queue then asynchronously flushes and **batches** those dirty cache updates into the Primary Database later.
+- **Real-World Example (Instagram Likes):** On Instagram or YouTube, **10,000 rapid likes/sec or video views** hit Redis in milliseconds; instead of crashing the Primary DB with 10,000 separate `UPDATE` queries, a background worker flushes **1 batched update** (`likes = likes + 10000`) periodically.
+- **Read & Write Speed:**
+  - **Writes:** **Fastest possible** (operates at pure in-memory RAM speed without waiting on disk/DB I/O).
+  - **Reads:** Ultra-fast directly from the cache.
+- **Consistency & Risk:**
+  - **Eventual Consistency:** The Primary DB temporarily lags behind the cache until the next batch flush completes, and async sync logic is more complex to build.
+  - **Data-Loss Risk:** If the cache node crashes or loses power *before* pending dirty entries flush to disk/DB, those recent writes are permanently lost. *(Mitigation: Enable **Redis AOF persistence**, use **replicated cache clusters**, or buffer writes through a durable queue like **Kafka**.)*
+- **Best For:** High-throughput, write-heavy workloads where extreme write speed matters more than minor loss risk—such as **Instagram likes**, **YouTube view counters**, **real-time analytics**, **application logs**, and **live gaming leaderboards/scores**.
 
 ```mermaid
 flowchart TD
@@ -1637,65 +1695,230 @@ flowchart TD
     end
 ```
 
-- **Interview Tip:** Never call one pattern universally best — say *"It depends"*, and explain how production systems mix them.
+### Side-by-Side Comparison: Cache-Aside vs. Write-Through vs. Write-Back
+
+| Pattern | How Writes Work | Read / Write Speed | Consistency & Risk | Best Use Cases |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cache-Aside (Lazy Loading)** | Update DB first -> **Delete** Cache key (populated lazily on next read). | **Reads:** Fast after 1st read (cold start miss). **Writes:** Normal (1 DB write + 1 cache delete). | **Eventual consistency** (needs TTL safety net against stale data). | **Read-heavy apps:** user profiles, product catalogs, blog posts. |
+| **Write-Through ("Together")** | Write synchronously to **Cache AND DB**; return `OK` only after both succeed. | **Reads:** Very fast (always pre-warmed). **Writes:** Slow (2 synchronous writes). | **Strong consistency**; risks caching unread keys (needs LRU + TTL). | **Consistency-critical:** bank settings, orders, payments, inventory. |
+| **Write-Back / Write-Behind ("Later")** | Write only to **Cache** -> instant `OK`; flush batches to DB asynchronously. | **Reads:** Very fast. **Writes:** Fastest (pure RAM speed). | **Eventual consistency** + **data-loss risk** if cache crashes before flush. | **Write-heavy:** likes, views, analytics, telemetry logs, game scores. |
+
+### System Design Interview Tip
+- **Never claim one caching pattern is universally best.** Always open with **"It depends on the read/write ratio and consistency requirements,"** and explain how real production systems **combine them** across different features of the same app:
+  - *Example (Instagram / E-Commerce):* Use **Cache-Aside** for user profiles and product descriptions, **Write-Through** for order placement and payment status, and **Write-Back** for high-frequency post likes and view counters.
 
 ---
 
 ## 36. Cache Stampede (`07:17:54`)
 
-- **Thundering Herd / Dog-Pile Effect:** During a midnight sale, "Top 10 Deals" (heavy 2s DB query) cached with a 5-min TTL expires at `05:00` -> **10,000 concurrent Cache Misses** fire the 2s query at the DB -> 100% CPU, connection exhaustion, timeouts, retries -> **DB crashes**, cache never refills!
+### Definition
+- A **Cache Stampede** (also called the **Thundering Herd** or **Dog-Pile Effect**) occurs when a heavily requested cached item expires or is evicted, causing thousands of concurrent requests to hit a **Cache Miss** at the exact same moment and simultaneously hammer the underlying database with the same expensive query.
 
-| Solution | Mechanism & Analogy | Notes / Caveats |
+### How a Cache Stampede Happens *(Midnight Sale Walkthrough)*
+1. **Cached Hot Key:** During a midnight flash sale, `"Top 10 Deals"` (backed by a heavy **2-second** SQL aggregation query) is cached in Redis with a **5-minute TTL** (100,000 users get 1ms responses).
+2. **Simultaneous Expiry (`05:00`):** At `05:00:00`, the TTL expires and Redis deletes the key.
+3. **10,000 Concurrent Cache Misses:** Within milliseconds, 10,000 active users refresh the homepage, hit a Cache Miss, and **all 10,000 app threads fire the exact same 2-second query** directly at the Primary DB.
+4. **Cascading Failure:**
+   - Primary DB hits **100% CPU** and saturates its connection pool.
+   - Queries stall and time out after 2–5 seconds.
+   - Client/app retry logic fires *even more* duplicate queries at the dying DB.
+   - **Result:** The database crashes completely—and because queries never finish, the cache never refills, trapping the system in a continuous outage loop.
+
+```mermaid
+flowchart LR
+    subgraph Bad["Without Stampede Protection"]
+        R1["10,000 Requests at 05:00 (TTL Expired)"] -->|"All 10,000 Miss"| DB1[("Primary DB: 100% CPU -> Crash!")]
+    end
+    subgraph Good["With Locking / Coalescing / SWR"]
+        R2["10,000 Requests"] -->|"1 Lock Winner / Coalesced Query"| DB2[("Primary DB: 1 Query -> Refills Cache")]
+        R2 -.->|"Others Wait or Get Stale-While-Revalidate"| C2["Redis Cache"]
+    end
+```
+
+### 6 Solutions to Prevent Cache Stampede
+
+| Solution | Mechanism & Real-World Analogy | Notes & Caveats |
 | :--- | :--- | :--- |
-| **1. Locking (Single Flight)** | First miss acquires lock (with **lock TTL**!) and queries DB; others wait (*1 waiter enters kitchen with "Occupied" sign*) | Higher latency for waiters; requires distributed lock across servers |
-| **2. Request Coalescing** | Within 1 server, 500 concurrent misses share **1 DB query** (*teacher writes answer once on board for 40 students*) | Per-server only (20 servers = 20 queries); combine with Locking |
-| **3. TTL with Jitter** | Add random offset to TTLs (`4m40s, 5m10s, 5m25s`) so keys don't expire together (*workers leave 5:50–6:15 instead of crowding elevator at 6:00*) | **Almost zero drawbacks — always use it** |
-| **4. Early Probabilistic Refresh** | Probabilistically refresh before expiry (*refueling when needle nears Reserve*) | Occasional extra refreshes; harder logic |
-| **5. Stale-While-Revalidate** | Serve expired (stale) value immediately while 1 background job fetches fresh data (soft vs. hard TTL — *reading yesterday's newspaper until today's arrives*) | Built into browsers/CDNs; avoid for sensitive bank balances |
-| **6. Cache Warming** | Pre-populate hot keys before known events (sales) via background refresh jobs | Must know hot keys ahead of time |
+| **1. Locking (Distributed Mutex / Single Flight)** | Only the **first** thread/server on a Cache Miss acquires a lock (always with a **lock TTL** so deadlocks can't occur if the holder crashes) and queries the DB; other concurrent requests wait briefly or poll cache until the winner populates it. *Analogy:* **1 waiter enters the kitchen** with an `"Occupied"` sign while other waiters wait outside. | Adds wait latency for concurrent callers; needs a distributed lock (e.g., Redis `SET lock:key NX PX 5000`) when running multiple app servers. |
+| **2. Request Coalescing (In-Process Singleflight)** | Within a **single app server**, 500 concurrent requests for the same uncached key merge into **1 shared in-flight promise/future** executing 1 DB query and sharing the result with all 500 callers. *Analogy:* A **teacher writes the answer once on the whiteboard** for 40 students. | **Per-server only:** 20 app servers still send 20 DB queries (still far better than 10,000). Best paired with distributed **Locking** across servers (e.g., Go `singleflight` + Redis lock). |
+| **3. TTL with Jitter (Randomized Expiration)** | Add a random offset to every key's base TTL (e.g., `300s +/- 30s` -> `4m40s`, `5m10s`, `5m25s`) so 1,000 keys cached together don't expire together. *Analogy:* Office workers leaving between **5:50–6:15 PM** instead of all 1,000 crowding the elevator at **6:00 PM** sharp. | **Almost zero drawbacks**—trivial to implement (`ttl = base_ttl + random(-jitter, +jitter)`). **Always use it** in production. |
+| **4. Early Probabilistic Refresh (PER / XFetch)** | Before TTL actually expires, reads probabilistically trigger an early background refresh (probability rises as expiry nears; heavier queries refresh earlier). *Analogy:* **Refueling your car when the needle nears Reserve** before running dry. | Occasional unnecessary background refreshes; slightly harder math/logic to tune vs. TTL jitter. |
+| **5. Stale-While-Revalidate (Soft vs. Hard TTL)** | Set a **Soft TTL** (freshness, e.g., 5 mins) and **Hard TTL** (retention, e.g., 15 mins). After Soft TTL passes, users instantly get the **slightly stale value** while **1 background worker** fetches fresh data. *Analogy:* **Reading yesterday's newspaper** until today's fresh paper arrives. | Built into CDNs, HTTP `Cache-Control`, and frontend libs. **Avoid for strict consistency data** (bank balances, ticket inventory). |
+| **6. Cache Warming (Pre-Population)** | Proactively run background jobs to compute and load known hot keys into Redis **before** scheduled surges (midnight sales, IPL matches, ticket drops), refreshing periodically before expiry. | Requires knowing hot keys ahead of time (great for homepages/deals, not long-tail queries). |
 
-- **Production Best Practice:** Combine **TTL Jitter + Stale-While-Revalidate + Locking**.
+### Production Best Practice *(Defense-in-Depth)*
+Never rely on just one defense. In high-scale production systems, combine:
+1. **TTL with Jitter** (spreads out expirations naturally)
+2. **Stale-While-Revalidate** (keeps read latency near 0 ms during refreshes)
+3. **Distributed Locking / Request Coalescing** (guarantees at most 1 DB query executes per key on cold misses)
 
 ---
 
 ## 37. Cache Eviction (`07:25:42`)
 
-- **Fridge Analogy:** A fixed-size 10-item fridge must evict entries when full to predict future demand from past access.
-- **LRU (Least Recently Used):** Evicts longest-untouched item (**Phone Recent Apps**).
-  - **Classic `O(1)` Interview Implementation:** **HashMap** (`key -> node` in `O(1)`) + **Doubly Linked List** (MRU at head, LRU at tail; access -> move to head; eviction -> drop tail).
-- **LFU (Least Frequently Used):** Evicts lowest access count (`A:5, B:2, C:1` -> new `D` evicts `C`; ties broken by **LRU**). Best for consistently popular items (top 100 products, banners).
-  - **Pitfall — Cache Pollution:** Old viral item (10 lakh hits) blocks new trending items forever -> **Fix: Frequency Decay** (gradually lowers old counts).
-- **Redis Policies (`maxmemory` + `maxmemory-policy`):** `noeviction` *(default, errors on writes)*, `allkeys-lru` *(most common)*, `volatile-lru` *(only keys with TTL)*, `allkeys-lfu`, `volatile-lfu`, `allkeys-random`, `volatile-ttl`. Redis uses **Approximated LRU/LFU** (random key sampling) to save RAM and has decay built into LFU.
+### Definition & Fridge Analogy
+- **Cache Eviction** is the process by which a cache removes existing entries when its allocated memory reaches capacity so it can make room for newly arriving data.
+- **Fridge Analogy:** A fixed-size **10-item fridge** cannot hold unlimited groceries—once all 10 slots are full, you must choose which item to remove before storing a new one. Because a cache cannot see the future, eviction policies use **past access patterns** (recency, frequency, or expiration) to predict which items are least likely to be needed again soon.
 
----
+### Core Eviction Algorithms
 
-## 38. CDN (`07:30:46`)
-
-- **Physical Distance Problem:** A Kolkata user hitting a US server pays `200–300 ms` per round trip across dozens of assets, overloading origins and inflating bandwidth bills.
-- **CDN (Content Delivery Network):** Geographically distributed cache of **Edge Servers** at **PoPs (Points of Presence)** (Mumbai, Delhi, Chennai, Singapore, London). DNS/Anycast routes to nearest PoP: **Hit** serves instantly; **Miss** fetches from Origin once and caches regionally (~90% origin load drop + **DDoS absorption** + PoP failover).
+#### 1. LRU (Least Recently Used)
+- **Mechanism:** Evicts the item that has gone the **longest without being accessed** (read or written).
+- **Real-World Analogy:** **Smartphone Recent Apps Switcher**—every time you open an app, it jumps to the front of the list; when memory gets tight, the OS closes the app sitting untouched at the very back.
+- **Classic $O(1)$ Data Structure Implementation *(High-Frequency DSA / LLD Interview Question)*:**
+  - **HashMap (`key -> Node`):** Provides $O(1)$ lookup to verify if a key exists and jump directly to its node in memory.
+  - **Doubly Linked List (`Head <-> ... <-> Tail`):** Maintains access order in $O(1)$ without shifting elements:
+    - **Head:** Most Recently Used (**MRU**) item.
+    - **Tail:** Least Recently Used (**LRU**) item.
+    - **On `get(key)` / `put(key)`:** Move the accessed/updated node straight to the **Head** ($O(1)$ pointer rewiring).
+    - **On Eviction (Cache Full):** Drop the node at the **Tail** and delete its entry from the HashMap ($O(1)$).
+- **Limitation:** Vulnerable to **scan pollution**—a single sequential scan of 10,000 one-time items can flush out genuinely hot, frequently used items.
 
 ```mermaid
 flowchart LR
-    U["User (Kolkata)"] -->|"DNS / Anycast"| PoP["Nearest CDN Edge (Mumbai PoP)"]
-    PoP -->|"Cache Hit (~90% of traffic)"| U
-    PoP -->|"Cache Miss -> Fetch & Cache"| Orig["Origin Server (US)"]
+    HM["HashMap (O(1) Lookup: key -> Node)"] -.->|"Points directly to nodes"| H["HEAD (MRU: Most Recent)"]
+    H <--> N2["Node B"] <--> T["TAIL (LRU: Evict First When Full)"]
+    Acc["On get/put: Move Node to HEAD (O(1))"] -.-> H
 ```
 
-- **Pull vs Push CDN:** **Pull CDN** *(most common)* pulls automatically on first miss; **Push CDN** pre-uploads big planned releases (game patches, software updates, new series).
-- **Freshness & Cache Busting:** `Cache-Control: max-age=86400` or `no-store`. Update assets via **Purge/Invalidation** (slow/costly) or **Versioning / Cache Busting** (`app.v2.js` — **preferred**, automated by React/Next.js).
-- **What to Cache:** Static assets (images, videos, CSS, JS, fonts, streaming chunks — **Netflix, Hotstar**). **Never cache** user-specific dynamic data (cart, bank balance). **Providers:** Cloudflare, Akamai, AWS CloudFront, Fastly, Google Cloud CDN.
+#### 2. LFU (Least Frequently Used)
+- **Mechanism:** Tracks an access counter for each key and evicts the item with the **lowest access count** (if multiple keys tie for the lowest count, ties are broken using **LRU**).
+- **Walkthrough Example:** Suppose a 3-slot cache holds `A (5 hits)`, `B (2 hits)`, and `C (1 hit)`. When new item `D` arrives, **`C` (`1 hit`) is evicted**.
+- **Best Use Cases:** Workloads with stable, consistently popular items—such as **top 100 e-commerce products**, **homepage banners**, and **static configuration assets**.
+- **Major Pitfall — Cache Pollution:** An old viral item that accumulated **10 lakh (1,000,000) hits** yesterday can sit in RAM forever even after its popularity dies, blocking brand-new trending items (starting at `1 hit`) from staying cached.
+- **Fix — Frequency Decay:** Periodically halve or decrement historical access counters over time so old hits fade away and fresh trending items compete fairly.
+
+*(Other standard algorithms include **FIFO** [First-In, First-Out], **Random**, and **ARC / W-TinyLFU** [used in libraries like Caffeine to combine recency + frequency].)*
+
+### Redis Eviction Configuration (`maxmemory` + `maxmemory-policy`)
+In Redis, eviction triggers automatically once memory usage hits **`maxmemory`**, governed by **`maxmemory-policy`**:
+
+| Redis Eviction Policy | Target Keys | Behavior When `maxmemory` Is Reached |
+| :--- | :--- | :--- |
+| **`noeviction`** *(Default)* | None | **Evicts nothing.** Rejects new write commands (`SET`, `LPUSH`, etc.) with an `OOM` (Out of Memory) error while continuing to serve reads. Use for non-replaceable data (queues/locks). |
+| **`allkeys-lru`** *(Most Common)* | **All keys** | Evicts the **Least Recently Used** keys across the entire keyspace—ideal for general-purpose caching. |
+| **`volatile-lru`** | Only keys **with a TTL** (`EXPIRE`) | Evicts the **Least Recently Used** keys among those that have an expiration set (protects permanent keys). |
+| **`allkeys-lfu`** | **All keys** | Evicts the **Least Frequently Used** keys across the entire keyspace (with built-in counter decay). |
+| **`volatile-lfu`** | Only keys **with a TTL** | Evicts the **Least Frequently Used** keys among those with an expiration set. |
+| **`volatile-ttl`** | Only keys **with a TTL** | Evicts keys with the **shortest remaining Time-To-Live** (closest to expiring anyway). |
+| **`allkeys-random` / `volatile-random`** | All keys / TTL keys | Randomly selects keys to evict—lowest CPU overhead when all keys have roughly equal access probability. |
+
+- **How Redis Optimizes Memory & CPU:** Maintaining a true global doubly linked list across millions of keys wastes significant pointer RAM. Instead, Redis uses **Approximated LRU / LFU**—it randomly samples a small pool of keys (default `maxmemory-samples 5`), evicts the worst candidate from that sample, and includes a **built-in logarithmic counter + time-based decay** in its LFU implementation.
+
+---
+
+## 38. CDN — Content Delivery Network (`07:30:46`)
+
+### Definition
+- A **CDN (Content Delivery Network)** is a geographically distributed network of proxy/cache servers—called **Edge Servers**—deployed across strategic global locations known as **Points of Presence (PoPs)** (e.g., Mumbai, Delhi, Chennai, Singapore, London, Frankfurt).
+- Its primary job is to store copies of static and cacheable content physically closer to end users so requests do not have to travel across continents to the central **Origin Server**.
+
+### The Core Problem: Physical Latency & Origin Overload
+- Suppose your **Origin Server** is hosted in the US (`us-east-1`), and a user in **Kolkata, India** opens your web app:
+  - Every packet travels halfway around the globe over undersea cables, adding **200–300 ms per round trip**.
+  - Modern web pages load dozens of assets (HTML, JS bundles, CSS, fonts, images, video thumbnails), multiplying that delay into seconds of load time.
+  - Serving millions of global users directly from one origin server also **overloads origin CPU/bandwidth** and creates **massive cloud egress bandwidth bills**.
+
+### How a CDN Works *(Request Flow: Hit vs. Miss)*
+
+```text
+1. Cache Hit:   User (Kolkata) --> Nearest PoP (Mumbai/Chennai) --> Instant Response (<15 ms)
+
+2. Cache Miss:  User (Kolkata) --> Nearest PoP (Mumbai) [Miss]
+                                        |
+                                        v
+                                   Origin Server (US) --> Returns Asset --> PoP caches copy --> User
+```
+
+```mermaid
+flowchart LR
+    U["User (Kolkata)"] -->|"Geo-DNS / Anycast BGP"| PoP["Nearest CDN Edge (Mumbai / Chennai PoP)"]
+    PoP -->|"Cache Hit (10-20 ms; ~90% of traffic)"| U
+    PoP -->|"Cache Miss -> Fetch Once & Cache"| Orig["Origin Server (US)"]
+```
+
+1. **Intelligent Edge Routing (Geo-DNS / Anycast):** When a user requests `cdn.example.com/banner.jpg`, **Geo-DNS** or **Anycast BGP routing** automatically directs the request to the closest, healthiest PoP (e.g., Mumbai or Chennai).
+2. **Edge Cache Hit:** If the PoP already holds a valid copy, it serves it from edge memory/SSD in **10–20 ms**—the Origin Server never sees the request.
+3. **Edge Cache Miss:** If the PoP lacks the file (or its TTL expired), the Edge Server fetches it **once** from Origin, saves a local regional copy, and returns it to the user. Subsequent regional users get instant **Cache Hits**.
+
+**Key Benefits at Scale:**
+- **~90%+ Drop in Origin Load & Bandwidth Costs:** Offloads the vast majority of static traffic from origin infrastructure.
+- **Sub-20ms Global Latency:** Serves users from a nearby city rather than an overseas data center.
+- **DDoS Absorption & Edge Security:** Absorbs massive volumetric DDoS floods across hundreds of distributed PoPs before malicious traffic reaches origin (often paired with WAF & TLS termination).
+- **High Availability & PoP Failover:** If one PoP goes offline, Anycast automatically reroutes users to the next-nearest healthy PoP.
+
+### Pull CDN vs. Push CDN
+
+| Type | How Content Reaches Edge Servers | Best Use Cases | Trade-Offs |
+| :--- | :--- | :--- | :--- |
+| **Pull CDN** *(Most Common)* | **On-demand (Lazy):** You point the CDN to your Origin URL; edge servers automatically pull and cache files on the **first Cache Miss** and keep them until TTL expires. | Websites, SaaS apps, e-commerce catalogs, apps with user-uploaded media, general static assets. | Zero manual upload management, but the **first regional user** after expiry pays a Cache Miss latency penalty. |
+| **Push CDN** | **Proactive (Pre-populated):** You explicitly upload/push files directly to CDN storage ahead of time before users request them. | Large, planned high-traffic releases where cold misses hurt—**game patches**, **OS/software updates**, **major OTT movie/series premieres**, large binaries. | Guarantees **100% instant Cache Hits** from second zero, but requires manual storage management and old-file cleanup. |
+
+### Cache Freshness, Invalidation & Cache Busting
+CDNs control caching duration via HTTP response headers from Origin:
+- **`Cache-Control: public, max-age=86400`:** Allows browsers and CDN PoPs to cache the asset for `86,400 seconds` (1 day) without revalidating at Origin.
+- **`Cache-Control: no-store` / `private`:** Explicitly forbids shared CDN edge servers from caching sensitive or user-specific responses.
+
+**How to Deploy Updated Assets (e.g., New Website Logo / JS Bundle) Without Stale Files:**
+1. **CDN Purge / Invalidation:** Instruct the CDN via dashboard/API to delete cached paths (e.g., `/app.js`) across all global PoPs. *Caveat:* Can take seconds to minutes to propagate globally and often incurs extra invalidation costs at scale.
+2. **File Versioning / Cache Busting *(Preferred Best Practice)*:** Embed a version number or content hash directly into the filename—e.g., `app.v1.js -> app.v2.js` (or `main.8f3a9c.js`). Because the URL changes, the CDN treats it as a brand-new asset and fetches it immediately—letting you set huge TTLs (`max-age=31536000`, 1 year) on JS/CSS bundles with **zero invalidation delay** *(automated by React, Next.js, Vite, and Webpack)*.
+
+### What to Cache vs. What Never to Cache
+- **Always Cache on CDN:** Images, product photos, avatars, icons; video files & HLS/DASH adaptive streaming chunks (**Netflix, Disney+ Hotstar, YouTube**); bundled JS, CSS stylesheets, web fonts (`.woff2`), and static HTML pages.
+- **Never Cache on Public CDN Edge:** User-specific, authenticated, or real-time transactional data—such as **shopping carts**, **bank account balances**, **user profile settings**, and **checkout/payment APIs** (caching one user's response for another is a critical security breach).
+
+### Major CDN Providers
+- **Cloudflare** | **Akamai** *(largest legacy global edge footprint)* | **AWS CloudFront** | **Fastly** *(instant purges & edge compute)* | **Google Cloud CDN**
 
 ---
 
 ## 39. Edge Computing (`07:35:59`)
 
-- **Self-Driving Car Analogy:** At `80 km/h`, waiting for a distant cloud to say *"brake!"* causes a crash — computation must execute **on the edge**.
-- **CDN vs Edge Computing:** CDN moves **content** closer (simplest edge form); Edge Computing moves **computation (code execution)** closer (on-device, factory/cell-tower server, or CDN edge functions).
-- **4 Real-World Examples:** Self-driving cars (onboard sensor decisions), Smart CCTV (local motion detection, upload only important clips), Factory IoT sensors (instant local shutdown on overheating), Website Edge Functions (**Cloudflare Workers, AWS Lambda@Edge** for geo-redirects, token verification, A/B testing).
-- **Pros & Cons:** Millisecond latency, bandwidth savings, offline operation, privacy vs. limited edge CPU/RAM, managing thousands of nodes, wider attack surface, edge data consistency.
-- **Interview Line:** *"Run latency-sensitive work at the Edge, heavy processing in the Cloud."*
+### Definition
+- **Edge Computing** is a distributed computing paradigm that brings **computation, code execution, and real-time decision-making** physically closer to the source of data generation (end users, IoT sensors, vehicles, or local edge nodes) rather than sending every raw byte back to a centralized cloud data center.
 
----
+### The Core Motivation *(Self-Driving Car Analogy)*
+- Imagine an autonomous car traveling at **80 km/h** (~22 meters per second) when a pedestrian suddenly steps onto the road:
+  - Sending camera/LiDAR frames over cellular to a distant cloud server (`100–300 ms` round trip) to ask *"Should I brake?"* means the car moves **2 to 6+ meters** before getting an answer—causing a fatal crash (and if the network drops, the car is blind).
+  - **Solution:** Object detection and emergency braking must execute **locally on the car's onboard edge computer** in single-digit milliseconds, while non-urgent telemetry (trip summaries, map updates) syncs to the cloud later.
+
+### CDN vs. Edge Computing
+
+| Dimension | CDN (Content Delivery Network) | Edge Computing |
+| :--- | :--- | :--- |
+| **What Moves Closer** | **Static Content / Data** (images, videos, CSS, JS bundles) cached at regional PoPs. | **Computation / Logic** (custom code, ML inference, routing, auth checks) run near the user or device. |
+| **Relationship** | The simplest, read-only form of edge infrastructure. | Full evolution of the edge—running programmable code on devices, local gateways, cell towers, or CDN edge nodes. |
+| **Examples** | Cloudflare CDN, AWS CloudFront, Akamai serving cached `.mp4` chunks or `.js` files. | **Cloudflare Workers**, **AWS Lambda@Edge**, Fastly Compute, onboard IoT/vehicle processors. |
+
+### 4 Real-World Production Examples
+1. **Self-Driving Cars *(Onboard Edge)*:** Onboard GPUs/NPUs process camera, radar, and LiDAR streams locally in real time for lane keeping, obstacle avoidance, and braking without relying on internet connectivity.
+2. **Smart CCTV & Security Cameras *(Bandwidth Filtering)*:** Instead of streaming 24/7 raw 4K video to the cloud (wasting massive bandwidth/storage), an on-camera AI chip runs local motion/person detection and uploads **only the 10-second clips where movement occurs**.
+3. **Industrial / Factory IoT Sensors *(Instant Safety Shutdown)*:** Sensors monitoring turbine temperature or pressure trigger an **instant local shutdown** via a local edge gateway the millisecond overheating is detected—preventing explosions without waiting for cloud round-trips.
+4. **Website & API Edge Functions *(CDN Edge Compute)*:** Lightweight serverless functions (**Cloudflare Workers**, **AWS Lambda@Edge**) run inside CDN PoPs milliseconds from the user to handle:
+   - **Geo-redirects & localization** (routing users to `/in` or `/eu` before hitting origin)
+   - **Edge JWT authentication / token verification** (blocking unauthorized traffic at the edge)
+   - **Zero-latency A/B testing & feature flags** (assigning experiment buckets without origin round-trips)
+
+```mermaid
+flowchart LR
+    subgraph Edge["The Edge (Milliseconds / Local / Offline-Capable)"]
+        Car["Self-Driving Car (Instant Braking)"]
+        Cam["Smart CCTV (Motion Filter -> Clips Only)"]
+        IoT["Factory IoT Gateway (Instant Shutdown)"]
+        Fn["Cloudflare Workers / Lambda@Edge (Auth, Redirects, A/B)"]
+    end
+    Edge -->|"Only Summaries, Filtered Clips & Heavy Jobs"| Cloud["Centralized Cloud (DB Transactions, ML Training, Batch Analytics)"]
+```
+
+### Pros & Cons *(System Design Trade-Offs)*
+
+| Benefits (Pros) | Challenges & Limitations (Cons) |
+| :--- | :--- |
+| **1. Millisecond / Sub-Millisecond Latency:** Eliminates long-haul round trips to centralized cloud regions. **2. Massive Bandwidth & Cloud Cost Savings:** Filters and aggregates raw data locally instead of streaming everything upstream. **3. Offline / Partition Resilience:** Critical devices (cars, factories, retail POS) keep operating even if internet drops. **4. Data Privacy & Compliance:** Sensitive data (biometrics, medical readings, raw CCTV) stays local or anonymized on-device/in-country. | **1. Constrained Compute & Memory:** Edge/IoT nodes have strict CPU, RAM, battery, and execution-time caps (e.g., Workers allow only milliseconds of CPU per request). **2. Fleet Management Complexity:** Deploying updates, monitoring, and debugging across thousands/millions of edge nodes is hard. **3. Wider Attack Surface:** Physical field devices (cameras, sensors, routers) face physical tampering risk. **4. Edge Data Consistency:** Keeping state synced across hundreds of edge nodes is hard (usually read-heavy or eventually consistent KV stores). |
+
+### System Design Interview Rule of Thumb
+> **"Run latency-sensitive, lightweight work at the Edge; run heavy, stateful, or batch processing in the Cloud."**  
+> *(e.g., verify auth tokens, route traffic, and detect immediate anomalies at the Edge; run complex DB transactions, analytics pipelines, and ML training in the Cloud.)*
 
 # Module 6: Messaging, Distributed Coordination & Consistency
 
