@@ -1266,19 +1266,32 @@ flowchart TD
 
 ---
 
-
 ## 27. DB Transactions (`06:03:24`)
 
-- **Definition:** A **group of database operations treated as one logical unit** — either all succeed (**`COMMIT`**) or none take effect (**`ROLLBACK`**).
+### Definition
+- A **Database Transaction** is a sequence of one or more database operations (reads, inserts, updates, deletes) treated as a **single indivisible logical unit of work**.
+- **All-or-Nothing Execution:** Either **every** operation in the transaction succeeds and is permanently saved (**`COMMIT`**), or if any single step fails, **none** of the changes take effect and the database reverts cleanly to its prior state (**`ROLLBACK`**).
+
+### How a Transaction Works (SQL Walkthrough)
 ```sql
-BEGIN;
-  UPDATE accounts SET bal = bal - 1000 WHERE id = 'A';  -- 5000 -> 4000
-  UPDATE accounts SET bal = bal + 1000 WHERE id = 'B';  -- 2000 -> 3000
-COMMIT;
--- On Op 2 crash/failure after retries: ROLLBACK (refunds 1000 to A -> 5000)
+BEGIN;  -- Start transaction
+
+  -- Step 1: Debit ₹1,000 from Account A (₹5,000 -> ₹4,000)
+  UPDATE accounts SET bal = bal - 1000 WHERE id = 'A';
+
+  -- Step 2: Credit ₹1,000 to Account B (₹2,000 -> ₹3,000)
+  UPDATE accounts SET bal = bal + 1000 WHERE id = 'B';
+
+COMMIT; -- Both succeeded -> make changes permanent
 ```
-- **UPI Example:** Debit `₹1,000` (Op 1) + Credit `₹1,000` (Op 2). Crash after Op 1 -> bank retries, then rolls back Op 1 (why pending UPI refunds take 1–2 working days).
-- **E-Commerce Order Example:** (1) Create Order -> (2) Reduce Stock by 2 -> (3) Create Payment. Payment cancel/crash -> Rollback restores stock (`+2`) and deletes order record.
+- **Failure & Rollback Behavior:** If the server crashes, network drops, or a constraint fails during **Step 2** (even after retries), the database executes **`ROLLBACK`**, undoing Step 1 so Account A is automatically restored to `₹5,000`—ensuring money never vanishes into thin air.
+
+### Real-World Production Walkthroughs
+
+| Scenario | Transaction Steps | What Happens on Crash / Failure |
+| :--- | :--- | :--- |
+| **1. UPI Money Transfer** *(Google Pay / PhonePe / BHIM)* | **Op 1:** Debit `₹1,000` from Sender (`₹5,000 -> ₹4,000`). **Op 2:** Credit `₹1,000` to Receiver (`₹2,000 -> ₹3,000`). | If the receiver bank or link times out after Op 1, the system waits briefly and retries; if it still fails, Op 1 is rolled back / reversed—explaining why pending UPI refunds typically take **1–2 working days** across banking ledgers. |
+| **2. E-Commerce Checkout** *(Amazon / Flipkart / Myntra)* | **Op 1:** Insert row in `orders` table. **Op 2:** Decrement product `stock` by `2`. **Op 3:** Record `payment` transaction. | If the user cancels payment or the payment gateway crashes at Op 3, **`ROLLBACK`** restores inventory stock (`+2`) and deletes the incomplete order record so stock is never leaked. |
 
 ```mermaid
 sequenceDiagram
@@ -1292,6 +1305,19 @@ sequenceDiagram
     Note over TX: Retries fail -> ROLLBACK
     TX->>U: Undo Op 1 -> Credit 1,000 back (Bal -> 5,000)
 ```
+
+### Core Transaction Foundation (ACID Snapshot)
+Every reliable DB transaction rests on **ACID** *(expanded with full examples in Section 28)*:
+- **A — Atomicity:** *"All or nothing"* (Account A isn't debited `₹1,000` unless Account B is credited `₹1,000`).
+- **C — Consistency:** Moves DB from one valid state to another obeying all schema rules/constraints (`CHECK (bal >= 0)`).
+- **I — Isolation:** Concurrent transactions don't corrupt each other (two buyers on the last IRCTC/movie seat can't both succeed).
+- **D — Durability:** Once `COMMIT` succeeds, changes persist on non-volatile storage (`WAL`) even if power fails 1 ms later.
+
+### Key Transaction Commands & Architectural Caveats
+- **`BEGIN` / `START TRANSACTION`:** Marks the start of a transaction block.
+- **`COMMIT`:** Permanently persists all changes made within the transaction.
+- **`ROLLBACK`:** Undoes all uncommitted changes back to `BEGIN` (or to a named **`SAVEPOINT`** for partial rollbacks).
+- **Concurrency & Distributed Transactions:** Real production databases execute thousands of transactions simultaneously—requiring **Isolation Levels**, **MVCC**, and **Database Locks** (Sections 29–31). Moreover, native ACID transactions work fast inside a **single database**, whereas spanning multiple microservices or shards requires distributed patterns like **Saga (compensating transactions)** or **Two-Phase Commit (2PC)** because cross-service locks are expensive.
 
 ---
 
