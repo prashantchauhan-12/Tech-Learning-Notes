@@ -1534,19 +1534,63 @@ flowchart LR
 
 ## 33. Redis Cache (`07:04:15`)
 
-- **Redis:** Open-source **in-memory (RAM) key-value store** for caching, real-time processing, and messaging.
-- **Data Structures:** Strings, Lists, Sets, Hashes, **Sorted Sets** (plus TTL expiration per key).
-- **Optional Persistence:** **RDB snapshots** and **AOF (Append-Only File)** log (durability depends on configuration).
-```redis
-SET user:101 Rahul
-GET user:101                         # -> "Rahul"
-EXPIRE user:101 60                   # Auto-deletes after 60 seconds (TTL)
-SET lock:seat:H7 "srv1" NX PX 10000  # Atomic distributed lock with 10s TTL
-```
-- **Use Cases:** Caching (profiles, product pages, API responses), **Session storage**, **Leaderboards** (Sorted Sets), **Rate limiting** (IP/user counters), **Pub/Sub & queues**, **Distributed locks**.
-- **Rule:** Never move your entire DB into Redis; plan what to cache, TTL, and invalidation.
+### Definition
+- **Redis (Remote Dictionary Server)** is an open-source, ultra-fast **in-memory (RAM) key-value data structure store** widely used as a distributed cache, message broker, session store, and real-time analytics engine.
+- Because data lives directly in RAM rather than on disk, Redis delivers **sub-millisecond latency** and handles hundreds of thousands of operations per second on a single node (using a single-threaded event loop that avoids thread-lock contention).
 
----
+### Core Data Structures
+Unlike simple key-value caches (such as Memcached) that store only flat strings, Redis natively supports rich data structures—letting you manipulate collections directly in memory without serializing/deserializing entire blobs:
+
+| Data Structure | What It Stores | Common System Design Use Cases |
+| :--- | :--- | :--- |
+| **Strings** | Simple text, JSON blobs, serialized objects, or integers/counters. | Caching API responses/user profiles (`user:101 -> Rahul`), atomic rate-limit counters (`INCR`). |
+| **Hashes** | Field-value maps inside one key (like a mini JSON object or DB row). | Storing user session objects or shopping cart items where individual fields update frequently. |
+| **Lists** | Ordered linked lists of strings (fast push/pop from head or tail). | Lightweight task/job queues (`LPUSH` / `RPOP`), recent activity feeds, message buffers. |
+| **Sets** | Unordered collections of unique strings ($O(1)$ membership check, union, intersection). | Unique daily active visitors, tags, mutual friends/followers. |
+| **Sorted Sets (`ZSET`)** | Unique elements scored by a floating-point number, kept automatically sorted by score. | **Real-time gaming/coding leaderboards**, sliding-window rate limiters (timestamps as scores), priority queues. |
+
+*(Every Redis key can also attach an independent **TTL (Time-To-Live)** for automatic expiration so stale data doesn't stay forever.)*
+
+### Essential Redis Commands Walkthrough
+```redis
+# 1. Basic Key-Value Caching & TTL Expiration
+SET user:101 "Rahul"
+GET user:101                         # -> "Rahul"
+EXPIRE user:101 60                   # Auto-deletes key after 60 seconds (TTL)
+
+# 2. Atomic Distributed Lock (e.g., BookMyShow Seat Locking)
+# NX = Set only if key does NOT exist | PX 10000 = Auto-expire in 10,000 ms (10s)
+SET lock:seat:H7 "srv1" NX PX 10000  # Returns "OK" if acquired, nil if already locked
+```
+
+### Optional Persistence *(Durability Options)*
+While Redis stores data in RAM for speed, it supports optional disk persistence so data can recover after a restart (durability depends on configuration):
+- **RDB (Redis Database Snapshots):** Takes point-in-time binary snapshots of memory at configured intervals (e.g., every 5 minutes). Fast restarts and compact backups, but writes between snapshots are lost on a sudden crash.
+- **AOF (Append-Only File):** Logs every write operation (`SET`, `INCR`, `LPUSH`) sequentially to disk as it happens. Offers much higher durability (configurable `fsync` every second or every command) at the cost of larger log files and slightly slower recovery.
+- *(Production setups often combine **RDB + AOF** together, or disable persistence entirely when using Redis purely as a replaceable cache.)*
+
+### 6 Core System Design Use Cases
+1. **Application & API Caching:** Caching hot DB rows (user profiles, product pages, Swiggy/Zomato restaurant menus, API responses) to cut DB load by 80–95%.
+2. **Distributed Session Storage:** Storing user login sessions/tokens in Redis so stateless backend servers behind a Load Balancer share session state seamlessly.
+3. **Real-Time Leaderboards:** Using **Sorted Sets (`ZADD`, `ZREVRANGE`)** to rank millions of players or contest participants in $O(\log N)$ time.
+4. **Rate Limiting:** Tracking per-user or per-IP request counts (`INCR` + `EXPIRE`, or Sorted Set sliding windows) at the API Gateway to block abuse and DDoS bursts.
+5. **Pub/Sub & Lightweight Queues:** Broadcasting real-time events via Redis Pub/Sub or processing background jobs via Lists / Redis Streams.
+6. **Distributed Locks:** Coordinating mutually exclusive access across microservice instances (e.g., preventing two servers from booking seat `H7` or deducting inventory simultaneously using `SET ... NX PX`, or multi-node **Redlock**).
+
+```mermaid
+flowchart LR
+    Apps["Stateless App Servers / API Gateway"] --> Redis["Redis In-Memory Store (RAM - Sub-ms Latency)"]
+    Redis --> C1["Caching (Profiles / APIs)"]
+    Redis --> C2["Distributed Sessions"]
+    Redis --> C3["Leaderboards (Sorted Sets)"]
+    Redis --> C4["Rate Limiting (INCR + EXPIRE)"]
+    Redis --> C5["Distributed Locks (SET NX PX)"]
+    Redis -.->|"Optional Persistence"| Disk[("Disk: RDB Snapshots + AOF Log")]
+```
+
+### Golden Engineering Rules for Redis
+- **Never Use Redis as Your Primary Database:** RAM is expensive and capacity-bounded—never dump your entire database into Redis. Keep your source of truth in a durable DB (PostgreSQL/MySQL) and cache only hot, frequently read data.
+- **Plan Cache Strategy Upfront:** Always define **(1) What to cache**, **(2) Appropriate TTLs** (preventing stale data and memory bloat), **(3) Invalidation logic** on writes, and **(4) An eviction policy** (such as `allkeys-lru`) so Redis degrades gracefully when memory fills up.
 
 ## 34. Cache Aside (`07:08:53`)
 
