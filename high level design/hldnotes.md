@@ -1130,27 +1130,77 @@ sequenceDiagram
 
 ## 25. Database Partitioning (`05:33:56`)
 
-- **Definition:** Splitting a huge table into smaller **logical pieces inside the SAME database**.
-- **School Analogy:** Splitting **Class 7** into sections **7A, 7B, 7C, 7D** as enrollment grows while still belonging to Class 7.
-- **100M Row Example & Partition Pruning:** Split `1–25M`, `25–50M`, `50–75M`, `75–100M`. Querying `ID=76M` **skips rows 1–75M** and reads only Partition 4! On Amazon's 500M-row `orders` table (`2023–2026`), `WHERE order_date >= '2026-01-01'` uses **Partition Pruning** to scan only the `2026` partition.
+### Definition
+- **Database Partitioning** is the process of splitting a single massive database table (and its indexes) into smaller, more manageable logical pieces called **Partitions**, while keeping all partitions inside the **same database instance/server**.
+- To the application layer, the table still appears and behaves as a single logical table, while the database engine manages where rows physically reside.
+- **School Analogy:** As student enrollment grows, a school splits **Class 7** into sections **7A, 7B, 7C, and 7D** so each classroom stays manageable—yet every student still belongs to Class 7.
+
+### How Partition Pruning Works (With Walkthroughs)
+When a query filters on the **partition key**, the query optimizer uses **Partition Pruning (Partition Elimination)** to skip irrelevant partitions entirely and scan only matching partition(s):
+1. **100M-Row User Table Example:**
+   - A `users` table with 100M rows is partitioned by `id` into 4 equal ranges: **Partition 1** (`1–25M`), **Partition 2** (`25M–50M`), **Partition 3** (`50M–75M`), and **Partition 4** (`75M–100M`).
+   - Querying `WHERE id = 76000000` immediately skips Partitions 1, 2, and 3 (75M rows ignored) and reads **only Partition 4**.
+2. **Amazon 500M-Row Orders Table Example (2023–2026):**
+   - An `orders` table spanning 500M rows across multiple years is partitioned by `order_date`.
+   - Running `SELECT * FROM orders WHERE order_date >= '2026-01-01';` triggers **Partition Pruning**, scanning **only the `2026` partition** and completely ignoring `2023`, `2024`, and `2025` data.
+
+### PostgreSQL Declarative Partitioning Example
 ```sql
+-- 1. Create the parent partitioned table (defines schema & partition key)
 CREATE TABLE orders (
-    id INT, user_id INT, amount INT, order_date DATE
+    id INT,
+    user_id INT,
+    amount INT,
+    order_date DATE
 ) PARTITION BY RANGE (order_date);
 
+-- 2. Create child partitions for specific date ranges
 CREATE TABLE orders_2024 PARTITION OF orders
-FOR VALUES FROM ('2024-01-01') TO ('2025-01-01');
+    FOR VALUES FROM ('2024-01-01') TO ('2025-01-01');
 
-INSERT INTO orders (user_id, amount, order_date) VALUES (101, 500, '2026-05-10');
+CREATE TABLE orders_2025 PARTITION OF orders
+    FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
+
+CREATE TABLE orders_2026 PARTITION OF orders
+    FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+
+-- 3. Insert normally into the parent table; DB auto-routes to orders_2026
+INSERT INTO orders (user_id, amount, order_date)
+VALUES (101, 500, '2026-05-10');
 ```
-- **3 Types:** **Range** (dates, IDs), **List** (predefined values like `India`, `USA`, `UK` — moving a user between countries requires relocation), **Hash** (even distribution).
-- **Benefits & Challenges:** Faster queries, smaller indexes, cheap archival/deletion (drop old partition); **Challenges:** bad partition key -> skew, slow cross-partition queries, harder rebalancing, only speeds up queries filtering on the partition key.
 
-### Partitioning vs Sharding (Library & Chetan Bhagat Book Analogy)
+### The 3 Main Types of Partitioning
+
+| Partitioning Type | How It Splits Data | Example | Key Trade-Off / Pitfall |
+| :--- | :--- | :--- | :--- |
+| **1. Range Partitioning** | Divides rows based on continuous intervals of a partition key (dates, timestamps, numeric IDs). | `orders_2024` (`2024-01-01` to `2025-01-01`), `id` `1–25M` | Ideal for time-series/historical data, but risks **write hotspots** if all new inserts land in the latest active partition. |
+| **2. List Partitioning** | Maps explicit, predefined discrete values to specific partitions. | Region/Country: `'India'`, `'USA'`, `'UK'` | Clean logical grouping, but **updating a row's partition key** (e.g., a user relocating from India to the USA) forces the DB to delete the row from one partition and re-insert it into another. |
+| **3. Hash Partitioning** | Applies a hash function to the partition key (`hash(key) % N`) to assign rows across `N` buckets. | `hash(user_id) % 4` -> Partitions `0, 1, 2, 3` | Guarantees **even data and write distribution** when no natural range/list exists, but does not support range-based pruning. |
+
+*(Note: Databases also support **Composite / Sub-Partitioning**, such as Range-Hash, where a table is first partitioned by date and sub-partitioned by `user_id` hash.)*
+
+### Benefits vs. Engineering Challenges
+
+**Key Benefits:**
+- **Faster Query Performance:** Partition pruning drastically cuts disk I/O and CPU work by scanning only relevant slices.
+- **Smaller, Hotter Indexes:** Each partition maintains its own smaller B-Tree index, fitting comfortably in RAM/buffer cache instead of thrashing memory with one giant index.
+- **Cheap & Instant Archival / Deletion:** Purging old data (e.g., 2022 orders) is an instantaneous metadata operation (`DROP TABLE orders_2022;`) instead of a slow, lock-heavy `DELETE` that fragments storage and bloats transaction logs.
+- **Faster Maintenance:** Vacuuming, index rebuilds, and statistics updates can run per partition without locking the entire table.
+
+**Key Challenges & Limitations:**
+- **No Speedup Without the Partition Key:** Queries filtering on non-partition columns (e.g., `WHERE user_id = 101` on a table partitioned by `order_date`) cannot use partition pruning and must scan **all partitions** (scatter-gather).
+- **Data Skew from a Poor Partition Key:** A skewed key (e.g., one high-volume merchant or country) creates one huge overloaded partition and several tiny ones.
+- **Slow Cross-Partition Operations:** Queries, aggregations, or `JOIN`s spanning many partitions incur overhead merging results across multiple partitions/indexes.
+- **Rebalancing & Schema Management:** Splitting, merging, or altering partition boundaries on live tables requires operational care, and unique constraints/primary keys typically must include the partition key.
+
+### Database Partitioning vs. Database Sharding *(Library & Chetan Bhagat Book Analogy)*
+
 | Aspect | Database Partitioning | Database Sharding |
 | :--- | :--- | :--- |
-| **Structure** | **1 Database** with internal logical sections | **Multiple separate DB servers** |
-| **Library Analogy** | **1 Library** with `2024/2025/2026` sections inside | **3 Separate Libraries** (`Lib 1: 2024`, `Lib 2: 2025`, `Lib 3: 2026`) |
+| **Architecture / Structure** | **1 Database server/instance** divided internally into smaller logical table sections. | **Multiple separate database servers** (independent nodes), each holding a subset of rows. |
+| **Scaling Type** | **Vertical / Intra-Node Optimization** (organizes data on one machine; still bounded by that server's CPU, RAM, and disk). | **Horizontal Scaling** (adds more machines to scale storage, RAM, and write throughput beyond one server's limits). |
+| **Library Analogy** | **1 single library building** with labeled sections inside (`2024`, `2025`, `2026`) so you walk straight to the right shelf for a Chetan Bhagat book. | **3 separate library buildings** across town (**Lib 1:** `2024`, **Lib 2:** `2025`, **Lib 3:** `2026`), each with its own space and checkout counter. |
+| **Operational Complexity** | Low — handled natively by the RDBMS query planner with standard local ACID transactions. | High — requires app/proxy routing, distributed transactions, cross-shard join workarounds, and multi-node ops. |
 
 ```mermaid
 flowchart TB
@@ -1168,23 +1218,54 @@ flowchart TB
 
 ## 26. CAP Theorem (`05:49:08`)
 
-In a **distributed system**, you can guarantee at most **2 of 3**:
-1. **C — Consistency:** Every read returns the **latest successful write** (Bank Nodes 1, 2, 3 all show `₹8,000` after withdrawing `₹2,000` from `₹10,000`; 5s lag risks double-spending).
-2. **A — Availability:** Every request receives a valid (non-error) response (e.g., LB health checks route around failed nodes).
-3. **P — Partition Tolerance:** System keeps operating even when the network link between nodes breaks (Order Service & Payment Service stay operational despite link failure).
+### Definition (Brewer's Theorem)
+- Contrasting **Centralized Systems** (1 server + 1 DB) with **Distributed Systems** (multiple servers, shards, and replicas), **CAP Theorem**—formulated by Eric Brewer (2000) and proven by Seth Gilbert & Nancy Lynch (2002)—states that in any distributed data store, you can simultaneously guarantee at most **two out of three** properties (**Consistency**, **Availability**, **Partition Tolerance**) when a network failure occurs.
 
-- **Why `CA` is Unrealistic & You Must Choose `CP` or `AP`:** Network partitions (`P`) are unavoidable in distributed systems, so **`P` is mandatory**:
-  - **CP (Consistency + Partition Tolerance):** Refuses/blocks requests during partition rather than serving stale data -> **Banking System** (*"Link fail / Server down"*), payments, inventory, seat booking.
-  - **AP (Availability + Partition Tolerance):** Always responds (possibly stale, converging via **Eventual Consistency**) -> **YouTube App (`1,000` views) vs YouTube Studio (`990` views)**, feeds, likes. *(Cassandra & DynamoDB offer tunable consistency.)*
+### The 3 Core Properties
+1. **C — Consistency (Linearizability):**
+   - Every read receives the **most recent successful write** or an error—all nodes reflect the exact same data at the same time.
+   - **Banking Walkthrough:** Your account holds `₹10,000`. You withdraw `₹2,000` on Node 1 (`₹8,000`). Immediately afterward, Nodes 1, 2, and 3 must **all** show `₹8,000`. If a 5-second replication lag leaves Node 2 showing `₹10,000`, a second withdrawal could read stale balance and cause **double-spending** and business loss.
+2. **A — Availability:**
+   - Every request received by a non-failing node **must return a valid (non-error) response**, without guaranteeing it contains the most recent write.
+   - **Load Balancer Example:** Even if one node goes down, health checks detect the outage and the Load Balancer routes requests to healthy nodes so users still receive valid responses instead of timeouts or errors.
+3. **P — Partition Tolerance:**
+   - The distributed system continues operating despite arbitrary message loss, delays, or a broken network link (**network partition**) between groups of nodes.
+   - **Microservices Example:** If the network link between the **Order Service** and **Payment Service** breaks, the entire system does not collapse—each side keeps operating according to its partition policy.
+
+### Why "CA" Is Unrealistic in Distributed Systems
+- **Network Partitions Are Unavoidable:** Across racks, Availability Zones, and regions, switches fail, cables break, and packets drop—you cannot opt out of network partitions.
+- Therefore, **Partition Tolerance (P) is mandatory** in any distributed system.
+- **The Real Choice (`CP` vs. `AP`):** CAP forces a trade-off **only during an active network partition**—when nodes cannot communicate, you choose **Consistency (`CP`)** or **Availability (`AP`)**. *(When the network is healthy, a system can offer both C and A. Traditional standalone RDBMS nodes like a single-server PostgreSQL/MySQL instance are called "CA" only because they are not distributed—if that single node fails, the DB goes offline.)*
+
+### CP vs. AP Systems
+
+| System Type | Behavior During a Network Partition | Trade-Off | Real-World Use Cases & Databases |
+| :--- | :--- | :--- | :--- |
+| **CP (Consistency + Partition Tolerance)** | **Sacrifices Availability:** Rejects, blocks, or times out requests on the isolated side until nodes re-sync, preventing stale reads or conflicting writes. | Users may see *"Link fail / Server down / Try again later"*, but data is **never** corrupted or out of sync. | **Use Cases:** Banking & UPI/payments, e-commerce inventory stock, airline/movie seat booking, distributed locks. **Databases:** MongoDB (default primary writes), HBase, Redis Cluster (consistency config), ZooKeeper / etcd. |
+| **AP (Availability + Partition Tolerance)** | **Sacrifices Immediate Consistency:** Reachable nodes keep accepting reads and writes independently even if they diverge temporarily, syncing later via **Eventual Consistency**. | Users are never blocked, but may temporarily see stale/mismatched numbers until sync completes. | **Use Cases:** YouTube view counts (App shows `1,000` views while YouTube Studio shows `990`), social media feeds, likes/comments, shopping carts. **Databases:** Apache Cassandra, Amazon DynamoDB, CouchDB. |
 
 ```mermaid
 flowchart TD
     CAP["Distributed System (Partition Tolerance P is Mandatory)"]
     CAP --> CP["CP: Consistency + Partition Tolerance (Sacrifice Availability -> Banking, Seat Booking)"]
     CAP --> AP["AP: Availability + Partition Tolerance (Eventual Consistency -> YouTube Views, Feeds, Likes)"]
+    PACELC["PACELC Extension: Else (No Partition)"] --> LAT["Choose Latency (L: Async Sync) vs Consistency (C: Sync Replication)"]
 ```
 
+### Important Additions for System Design Interviews
+1. **CAP Consistency != ACID Consistency:**
+   - In **ACID**, *Consistency* means data obeys all schema rules, constraints, and foreign keys (e.g., balance cannot go negative).
+   - In **CAP**, *Consistency* specifically means **linearizability** (every replica returns the latest write).
+2. **Tunable Consistency (Not Strictly Binary):**
+   - Databases like **Apache Cassandra** and **Amazon DynamoDB** are AP-oriented by default but allow **tunable consistency** per query via quorum math ($R + W > N$, where $N$ = replication factor, $W$ = write acknowledgments required, $R$ = read replicas queried).
+   - Setting $R + W > N$ (e.g., `QUORUM` on $N=3$: $W=2, R=2$) achieves strong consistency (**CP behavior**); $W=1, R=1$ maximizes low latency and availability (**AP behavior**).
+3. **PACELC Theorem (Extending CAP):**
+   - CAP only describes behavior *during a partition (P)*. **PACELC** adds normal operation (**E — Else**, no partition): *"If there is a **P**artition, choose **A**vailability vs. **C**onsistency; **E**lse (normal network), choose **L**atency vs. **C**onsistency."* Even with zero network failures, waiting for synchronous cross-region replication adds **Latency (L)**, whereas asynchronous replication trades immediate **Consistency (C)** for speed.
+
+> **Interview Tip:** Always ask *"What matters more for this specific feature—strict correctness or uninterrupted uptime?"* Typical split: payments, inventory, seat booking -> **CP**; feeds, likes, view counts -> **AP**.
+
 ---
+
 
 ## 27. DB Transactions (`06:03:24`)
 
