@@ -1377,44 +1377,99 @@ flowchart LR
 
 ## 30. MVCC — Multi-Version Concurrency Control (`06:40:44`)
 
-- **Core Idea:** Instead of overwriting rows in place on `UPDATE` or deleting immediately, the DB keeps **multiple versions** (`v1`, `v2`). Result: **readers do not block writers and writers do not block readers**.
-- **Walkthrough:** Committed `v1 = 1,000` -> `T1` runs `UPDATE account SET balance = 1400` (creates uncommitted `v2 = 1,400`) -> `T2` (`Read Committed`) queries balance and receives **`v1 = 1,000`** immediately without blocking or seeing uncommitted `1,400` -> `T1` commits -> `v2` becomes active.
-- **Cleanup / Cost:** Old versions (`v1`) remain only while active transactions need them; once obsolete, background cleanup removes them (**`VACUUM` in PostgreSQL**; also used in MySQL InnoDB & Oracle). Trade-off: extra storage + cleanup overhead.
+### Definition & Golden Rule
+- **MVCC (Multi-Version Concurrency Control)** is a concurrency control mechanism used by modern databases (PostgreSQL, MySQL InnoDB, Oracle) to let multiple transactions read and write data simultaneously without blocking each other.
+- **Core Idea:** Instead of overwriting rows in place on an `UPDATE` (e.g., changing roll number `1 -> 2` or deducting `10,000 -> 8,000`) or immediately erasing them on `DELETE`, the database retains **multiple timestamped/transaction-tagged versions** (`v1`, `v2`, `v3`...) so each transaction reads the version appropriate for its isolation level.
+- **Golden Rule:** **Readers do not block writers, and writers do not block readers.**
+
+### Step-by-Step Walkthrough (`accounts` Table)
+Suppose an `accounts` row starts with committed version **`v1`**: `balance = 1,000` (created at `txn_id = 10`).
+1. **T1 Starts a Write (`txn_id = 20`):**
+   - `T1` runs `UPDATE account SET balance = 1400 WHERE id = 1;`
+   - Instead of overwriting `v1`, the database appends a new row version **`v2`**: `balance = 1,400` (`xmin = 20`, currently **uncommitted**).
+2. **T2 Starts a Concurrent Read (`txn_id = 21`, `Read Committed`):**
+   - While `T1` is still running, `T2` runs `SELECT balance FROM account WHERE id = 1;`.
+   - The DB checks `v2`, sees `txn_id = 20` is uncommitted, skips `v2`, and immediately serves **`v1 = 1,000`**—**zero lock wait time** and **no Dirty Read**.
+3. **T1 Commits (`COMMIT`):**
+   - `txn_id = 20` is marked committed. Version **`v2` (`1,400`)** becomes the active committed version for new queries (and for subsequent statements in `T2` under `Read Committed`, whereas `T2` continues seeing `v1` under `Repeatable Read`).
 
 ```mermaid
 sequenceDiagram
-    participant T1 as T1 (Writer)
+    participant T1 as T1 (Writer, txn=20)
     participant DB as MVCC Storage
-    participant T2 as T2 (Reader)
+    participant T2 as T2 (Reader, txn=21)
 
-    Note over DB: Committed v1 (Balance = 1000)
-    T1->>DB: UPDATE balance = 1400 (creates uncommitted v2)
+    Note over DB: Committed v1 (Balance = 1000, txn=10)
+    T1->>DB: UPDATE balance = 1400 (creates uncommitted v2, xmin=20)
     T2->>DB: SELECT balance (Read Committed)
-    DB-->>T2: Serves v1 (1000) without blocking!
+    DB-->>T2: Serves v1 (1000) immediately - zero blocking!
     T1->>DB: COMMIT (v2 = 1400 becomes active)
-    Note over DB: Obsolete v1 cleaned up (e.g. VACUUM) once T2 ends
+    Note over DB: Obsolete v1 cleaned up (VACUUM / Undo Purge) once T2 ends
 ```
+
+### Version Lifecycle & Cleanup Overhead
+
+| Aspect | How It Works |
+| :--- | :--- |
+| **Retention Window** | Old row versions (`v1`) are retained only as long as at least one active, long-running transaction might still need that historical snapshot. *(If no concurrent readers overlap, old versions quickly become obsolete.)* |
+| **Garbage Collection** | Once no active transaction can see `v1`, it becomes obsolete ("dead tuple") and is reclaimed by background cleanup—such as **`VACUUM` / `autovacuum` in PostgreSQL**, **Purge threads in MySQL InnoDB** (via Undo Logs), and **Undo Tablespaces in Oracle**. |
+| **Key Trade-Offs** | **1. Extra Storage / Table Bloat:** Keeping multiple versions increases disk and memory footprint. **2. Cleanup CPU & I/O Overhead:** Background vacuuming/purging consumes CPU and I/O (long-running open snapshots prevent cleanup and bloat tables). **3. Write-Write Conflicts Still Lock:** Reads never block writes, but two concurrent writers modifying the *same* row still serialize via row-level locks. |
+
+### MVCC vs. Traditional Lock-Based Concurrency
+
+| Dimension | Traditional Locking (2PL) | MVCC |
+| :--- | :--- | :--- |
+| **Read vs. Write Blocking** | Readers take shared locks blocking writers; writers take exclusive locks blocking readers. | **Non-blocking:** Readers read an older committed snapshot while writers create a new version. |
+| **Snapshot Isolation** | Requires holding locks across entire transactions, hurting throughput. | Naturally provides consistent point-in-time snapshots (`Read Committed` / `Repeatable Read`). |
+| **Storage & Maintenance** | Updates happen in place (minimal extra row versions). | Requires version metadata (`xmin`/`xmax` or undo logs) and periodic background garbage collection. |
 
 ---
 
 ## 31. Database Locking (`06:51:43`)
 
-- **Flow:** `Acquire Lock` -> `Execute Transaction` -> `Commit/Rollback & Release Lock`.
-- **Lock Types (Library Analogies):**
-  - **Shared Lock (S-Lock / Read):** Multiple readers hold S-locks simultaneously; blocks writers (*two friends reading one book; librarian cannot edit pages until both finish*).
-  - **Exclusive Lock (X-Lock / Write):** Single holder (`INSERT/UPDATE/DELETE`); blocks all S-locks and X-locks (*librarian locks book in a private room to edit*).
-- **Granularity:**
-  - **Table-Level:** Locks whole table (*locking an entire bookshelf for 1 page*) -> low bookkeeping, very low concurrency.
-  - **Row-Level:** Locks only target row(s) (*holding 1 specific book*) -> high concurrency (**default in InnoDB & PostgreSQL**).
-- **Deadlock:** `T1` holds Row A & wants Row B; `T2` holds Row B & wants Row A -> circular wait!
-  - **Resolution:** DB detects cycle, picks a **victim**, **rolls it back** (releasing its locks), and lets the other finish. **Prevention:** Acquire locks in consistent order, keep transactions short, retry victims.
+### Definition & Lock Lifecycle
+- **Database Locking** is a pessimistic concurrency control mechanism that restricts simultaneous access to shared database resources (rows, pages, or entire tables) so concurrent transactions cannot corrupt data or trigger race conditions (two main benefits: **prevents conflicting operations** and **maintains data consistency**).
+- **Movie Ticket Example:** User A and User B click Book on the same last seat simultaneously. `T1` acquires a lock on that seat; `T2` requests a conflicting lock and **waits** until `T1` commits payment or rolls back, then sees updated availability.
+- **Standard Lock Lifecycle:** `Acquire Lock -> Execute Transaction -> Commit / Rollback & Release Lock`
+
+### The 2 Core Lock Types *(With Library Analogies)*
+
+| Lock Type | Purpose & SQL Operations | Concurrency Behavior | Library Analogy |
+| :--- | :--- | :--- | :--- |
+| **1. Shared Lock (`S-Lock` / Read Lock)** | Acquired when reading data (`SELECT ... LOCK IN SHARE MODE` / `FOR SHARE`). | **Compatible with other `S-Locks`**, **blocks `X-Locks`**. Multiple readers can hold `S-Locks` on the same record simultaneously, preventing writers from editing it mid-read. | **Two friends reading the same book** at a library table—both read together, while the librarian must wait until both finish before editing pages. |
+| **2. Exclusive Lock (`X-Lock` / Write Lock)** | Acquired when modifying data (`INSERT`, `UPDATE`, `DELETE`, or `SELECT ... FOR UPDATE`). | **Blocks ALL other locks** (`S-Locks` and `X-Locks`). Only one transaction holds an `X-Lock` at a time; other readers (without MVCC) and writers must wait. | **Librarian taking the book into a private room** to edit pages—nobody else can read or edit that book until returned. |
+
+### Lock Granularity *(Scope of Locking)*
+
+| Granularity | What Gets Locked | Library Analogy | Trade-Offs |
+| :--- | :--- | :--- | :--- |
+| **Table-Level Locking** | Locks the **entire table** at once (used in DDL like `ALTER TABLE`, bulk imports, or older engines like MyISAM). | Locking an **entire bookshelf** just to replace a single page in one book. | **Pro:** Minimal memory & CPU bookkeeping. **Con:** Very low concurrency—blocks all other rows in the table. |
+| **Row-Level Locking** | Locks **only the specific target row(s)** affected by the query (**default in MySQL InnoDB and PostgreSQL**). | Holding **one specific book** while leaving the rest of the shelf open to everyone else. | **Pro:** Maximum concurrency for high-traffic OLTP workloads. **Con:** Higher memory/CPU tracking overhead *(can trigger **Lock Escalation** to page/table locks if too many row locks accumulate)*. |
+
+*(Note: Many engines also use **Page-Level Locks** and **Intent Locks** (`IS` / `IX`) at the table level to quickly signal that a transaction holds or plans to acquire row-level locks inside that table.)*
+
+### Deadlocks: How They Happen & How Databases Handle Them
+- **What Is a Deadlock?** A **circular wait** where two or more transactions permanently block each other:
+  1. `T1` holds an `X-Lock` on **Row A**, then requests an `X-Lock` on **Row B** (waits for `T2`).
+  2. `T2` holds an `X-Lock` on **Row B**, then requests an `X-Lock` on **Row A** (waits for `T1`).
+  3. Neither can proceed without external intervention.
+- **Automatic Detection & Resolution:** Modern databases run a background **Deadlock Detector** that builds a **Wait-For Graph** and checks for cycles (or uses lock wait timeouts):
+  1. **Detect Cycle:** Identifies the circular wait between `T1` and `T2`.
+  2. **Pick a Victim:** Chooses one transaction as the **victim** (typically the one that modified fewer rows so rollback is cheapest).
+  3. **Rollback & Release:** Rolls back the victim (returning an error like `Deadlock found when trying to get lock`), freeing its locks so the surviving transaction finishes immediately.
 
 ```mermaid
 flowchart LR
     T1["T1 (Holds Lock A)"] -- "Waits for Lock B" --> T2["T2 (Holds Lock B)"]
     T2 -- "Waits for Lock A" --> T1
-    Det["DB Deadlock Detector"] -. "Picks Victim (T2) -> Rolls Back -> T1 Proceeds" .-> T2
+    Det["DB Deadlock Detector (Wait-For Graph)"] -. "Picks Victim (T2) -> Rolls Back -> T1 Proceeds" .-> T2
 ```
+
+- **Deadlock Prevention Best Practices:**
+  1. **Consistent Lock Ordering:** Always acquire locks in a deterministic global order across all code paths (e.g., always lock `user_id` ascending: lock `id = 1` before `id = 2`).
+  2. **Keep Transactions Short & Fast:** Keep external network calls, API requests, and heavy compute *outside* `BEGIN ... COMMIT` blocks so locks are held for milliseconds, not seconds.
+  3. **Use Proper Indexes:** Unindexed queries scan and lock far more rows than needed (even non-matching rows in InnoDB), sharply increasing deadlock probability.
+  4. **Application-Level Retries:** Wrap transactional DB calls with bounded exponential-backoff retry logic to safely re-execute victim transactions after a deadlock rollback.
 
 ---
 
