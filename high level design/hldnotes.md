@@ -2508,7 +2508,7 @@ flowchart LR
 ### 5. Sliding Window Counter *(Used by Cloudflare)*
 - **Mechanism:** A hybrid approach storing only **2 integer counters** per client (`previous_window` and `current_window`) and estimating the rolling count via weighted overlap:
 
-$$\text{estimated\_count} = \text{current\_count} + \left(\text{previous\_count} \times \text{overlap\_percentage}\right)$$
+$$\text{Estimated Count} = \text{Current Count} + \left(\text{Previous Count} \times \text{Overlap Ratio}\right)$$
 
 - **Walkthrough (`100 req/min` limit):** Suppose `previous_window = 80`, `current_window = 30`, and we are `15 seconds` (`25%`) into the current minute (`75%` overlap with the previous minute):
 
