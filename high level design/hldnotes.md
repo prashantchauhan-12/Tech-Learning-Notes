@@ -2460,98 +2460,214 @@ flowchart LR
 
 ## 48. Rate Limiter (`08:16:56`)
 
-- **Restaurant Bouncer Analogy:** 50-seat restaurant keeps a bouncer at the door; letting 500 rush in at once collapses the kitchen and ruins service for everyone.
-- **Definition:** Caps requests per client within a time window (e.g., `100 req/min`; `101st` rejected). Seen in OTP cooldowns (*"Try after 10 min"*), bank PIN locks (3–4 attempts), Twitter/GitHub/OpenAI quotas.
-- **4 Reasons:** **DDoS Protection**, **Brute-Force Prevention**, **Cost Control** (paid SMS/AI/payment APIs), **Fairness**.
-- **Placement & Implementation:** Place at **API Gateway** (**NGINX, Kong, AWS API Gateway** — never trust client-side checks). Keyed by **User ID, IP Address, or API Key**; store distributed counters atomically in **Redis (`INCR` + `EXPIRE`)**. Reject with HTTP **`429 Too Many Requests`** + **`Retry-After`** header.
+### Definition & Analogy
+- A **Rate Limiter** controls the rate of traffic sent by a client or service within a specified time window (e.g., capping requests at `100 req/min` per user; the `101st` request is rejected).
+- **Restaurant Bouncer Analogy:** A 50-seat restaurant places a bouncer at the door—letting 500 guests rush in simultaneously collapses the kitchen and ruins service for everyone inside.
+- **Everyday Examples:** OTP resend cooldowns (*"Try again after 10 min"*), ATM/banking PIN locks after 3–4 failed attempts, and public API quotas (X/Twitter, GitHub, OpenAI).
+
+### 4 Core Reasons to Use Rate Limiting
+1. **DDoS & Traffic Spike Protection:** Prevents malicious floods or runaway scripts from exhausting server CPU, memory, and database connections.
+2. **Brute-Force Prevention:** Blocks automated credential stuffing, password guessing, and OTP enumeration (*"5 tries done, stop"*).
+3. **Cost Control:** Caps usage of expensive downstream paid APIs (SMS gateways, LLM inference endpoints, payment processors).
+4. **Fairness & Resource Allocation:** Prevents a single noisy tenant from monopolizing shared bandwidth or compute capacity.
+
+### Placement & Distributed Implementation
+- **Placement:** Enforce at the **API Gateway** or **Reverse Proxy** edge (**NGINX, Kong, Envoy, AWS API Gateway**)—never rely solely on client-side checks, which attackers bypass trivially.
+- **Identifier Keys:** Track counters per **User ID**, **Client IP Address**, or **API Key** (depending on whether the endpoint is authenticated or public).
+- **Distributed State (Redis):** Across multiple gateway instances, store counters atomically in **Redis** using `INCR` + `EXPIRE` (or atomic Lua scripts) so all nodes share a single consistent quota view.
+- **HTTP Rejection Standard:** Reject throttled requests with **`HTTP 429 Too Many Requests`** along with a **`Retry-After`** response header (and optional `X-RateLimit-Remaining` / `X-RateLimit-Reset` headers).
 
 ```mermaid
 flowchart LR
-    C["Client"] --> GW["API Gateway + Rate Limiter (Redis INCR + EXPIRE)"]
-    GW -->|"Allowed"| S["Backend Services"]
-    GW -->|"Over Limit"| R["429 Too Many Requests (Retry-After: 30)"]
+    C["Client (User ID / IP / API Key)"] --> GW["API Gateway + Rate Limiter (NGINX / Kong / AWS)"]
+    GW <-->|"Atomic INCR + EXPIRE"| R["Redis Distributed Counters"]
+    GW -->|"Within Quota"| S["Backend Microservices"]
+    GW -->|"Quota Exceeded"| ERR["HTTP 429 Too Many Requests (Retry-After: 30)"]
 ```
 
 ---
 
 ## 49. Rate Limiter Algorithms (`08:22:43`)
 
-1. **Token Bucket** *(Amazon, Stripe)*: Bucket capacity `10` refills at fixed rate (e.g., `2 tokens/sec`). Each request spends 1 token; idle periods accumulate up to 10 tokens -> **handles traffic bursts well**, low memory.
-2. **Leaky Bucket:** Requests queue (FIFO) and drip out at a **constant fixed rate** (`2 req/sec`); overflow drops. **Smooths spikes**, **does not allow bursts** (queued old requests delay urgent new ones). *(Contrast: Token Bucket allows bursts; Leaky Bucket smooths flow.)*
-3. **Fixed Window Counter:** Counter per fixed minute (`0–100`), resets at `:00`. **Flaw — Edge Burst:** `100` requests at `12:00:59` + `100` at `12:01:01` = **200 requests in 2 seconds**.
-4. **Sliding Window Log:** Stores every request's exact timestamp, deletes `>60s` old, counts remaining. **100% accurate**, zero edge burst, **high RAM usage**.
-5. **Sliding Window Counter** *(Cloudflare)*: Hybrid storing **2 counters** (`previous_window`, `current_window`):
-   - `estimated = current_count + previous_count * (overlap %)`
-   - *Example (`100/min`):* `prev = 80`, `current = 30`, `25%` (`15s`) into current minute (`75%` overlap) -> `30 + (80 * 0.75) = 90 < 100` -> **Allow**. Low memory + high accuracy (approx).
+### 1. Token Bucket *(Used by Amazon, Stripe)*
+- **Mechanism:** A bucket holds up to a fixed **capacity** (e.g., `10` tokens) and refills at a steady **refill rate** (e.g., `2 tokens/sec`). Each request consumes `1` token; if the bucket is empty, the request is dropped (`429`). Idle periods allow tokens to accumulate up to the bucket's cap.
+- **Strengths:** Naturally handles legitimate short **traffic bursts** while enforcing a long-term average rate; tiny memory footprint (stores only `tokens` + `last_refill_timestamp`).
 
-| Need | Choose | Key Trade-Off |
+### 2. Leaky Bucket
+- **Mechanism:** Incoming requests enter a fixed-size **FIFO queue** and leak out to downstream services at a **constant, fixed rate** (e.g., `2 req/sec`); if the queue is full, new requests overflow and are dropped.
+- **Contrast with Token Bucket:** **Token Bucket allows short bursts** up to bucket capacity; **Leaky Bucket enforces a strictly smooth, constant outflow**—meaning queued older requests can delay urgent new requests during spikes.
+
+### 3. Fixed Window Counter
+- **Mechanism:** Divides time into discrete fixed intervals (e.g., `12:00–12:01`, `12:01–12:02`), increments a counter per window up to the limit (`100`), and resets to `0` at `:00`.
+- **Critical Flaw — Edge Burst (Boundary Spike):** If a client sends `100` requests at `12:00:59` and `100` more at `12:01:01`, both windows pass individually—allowing **`200` requests in 2 seconds** (`2x` the intended rate limit).
+
+### 4. Sliding Window Log
+- **Mechanism:** Stores the exact Unix timestamp of every request in a sorted log/set (e.g., Redis `ZSET`). On each new request, deletes timestamps older than `now - 60s` and checks if `count < limit`.
+- **Trade-Off:** **100% accurate** with zero boundary burst flaw, but consumes **high RAM** across millions of active users because every individual request timestamp is stored.
+
+### 5. Sliding Window Counter *(Used by Cloudflare)*
+- **Mechanism:** A hybrid approach storing only **2 integer counters** per client (`previous_window` and `current_window`) and estimating the rolling count via weighted overlap:
+
+$$\text{estimated\_count} = \text{current\_count} + \left(\text{previous\_count} \times \text{overlap\_percentage}\right)$$
+
+- **Walkthrough (`100 req/min` limit):** Suppose `previous_window = 80`, `current_window = 30`, and we are `15 seconds` (`25%`) into the current minute (`75%` overlap with the previous minute):
+
+$$\text{estimated} = 30 + (80 \times 0.75) = 30 + 60 = 90 < 100 \implies \textbf{Allow}$$
+
+- **Trade-Off:** Combines **near-zero memory** (2 integers) with **high accuracy**, sacrificing only exact boundary precision (approximation).
+
+| Need | Best Algorithm | Key Trade-Off |
 | :--- | :--- | :--- |
-| Allow short bursts | **Token Bucket** | Tuning capacity & refill rate |
-| Smooth constant load | **Leaky Bucket** | No bursts; old requests queue |
-| Simplest & cheapest | **Fixed Window Counter** | 2x Edge Burst flaw |
-| Exact 100% accuracy | **Sliding Window Log** | High RAM across millions of users |
-| Accuracy + low memory | **Sliding Window Counter** | Approximate estimate |
+| **Allow short bursts** | **Token Bucket** | Requires tuning bucket capacity & refill rate |
+| **Smooth constant load** | **Leaky Bucket** | No bursts allowed; queued old requests add latency |
+| **Simplest & cheapest** | **Fixed Window Counter** | Vulnerable to `2x` **Edge Burst** at window boundaries |
+| **Exact 100% accuracy** | **Sliding Window Log** | High RAM usage storing every timestamp at scale |
+| **Accuracy + low memory** | **Sliding Window Counter** | Uses an approximate weighted estimate |
+
+```mermaid
+flowchart TD
+    Start["Choose Rate Limiter Algorithm"] --> Q1{"Need to absorb short traffic bursts?"}
+    Q1 -->|"Yes"| TB["Token Bucket (Amazon, Stripe)"]
+    Q1 -->|"No -> Need smooth constant outflow"| LB["Leaky Bucket (FIFO Queue)"]
+    Q1 -->|"Need window-based counting"| Q2{"Is 2x Edge Burst acceptable?"}
+    Q2 -->|"Yes (Simplest)"| FW["Fixed Window Counter"]
+    Q2 -->|"No"| Q3{"Can afford storing all timestamps in RAM?"}
+    Q3 -->|"Yes (100% Exact)"| SWL["Sliding Window Log (Redis ZSET)"]
+    Q3 -->|"No (Low RAM + High Accuracy)"| SWC["Sliding Window Counter (Cloudflare)"]
+```
+
+> **Interview Tip:** Never just name one algorithm—always state the **trade-offs** behind your choice.
 
 ---
 
 ## 50. Circuit Breaker (`08:29:09`)
 
-- **Problem — Cascading Failure:** Payment Service hangs `30s` -> Order Service threads block -> upstream callers hang -> **entire app crashes**.
-- **Analogy:** Home **MCB / Fuse** trips during a power surge so wiring and TV/fridge don't burn.
-- **3 States:**
-  1. **Closed:** Normal flow; counts failures. Crossing threshold (e.g., `5/10` failures) trips to **Open**.
-  2. **Open:** **Fail fast** — returns error/fallback immediately without calling unhealthy service for cooldown (`30s`), protecting threads and giving downstream breathing room.
-  3. **Half-Open:** After `30s`, sends limited test calls. **Success -> Closed**; **Fail -> Open**.
-- **Fallback (Graceful Degradation):** Netflix Recommendations down -> show **Popular Movies**; Product Reviews down -> show cached/unavailable notice. **Tools:** Netflix Hystrix, **Resilience4j** (Java), **Polly** (.NET), **Istio/Envoy** service meshes. *Mantra: "Fail fast, recover gracefully."*
+### The Problem — Cascading Failure
+- If **Payment Service** stalls for `30s` due to a database slowdown, every **Order Service** thread calling it blocks waiting for a response. Thread pools saturate, upstream API Gateways hang, and a single slow dependency brings down the **entire application**.
+- **Home MCB / Fuse Analogy:** When an electrical surge occurs, the miniature circuit breaker (MCB) trips immediately to cut power—sacrificing one circuit so expensive appliances (TV, fridge, wiring) don't burn out.
+
+### The 3 Circuit Breaker States
+
+```text
+   [CLOSED] --(Failure threshold exceeded, e.g., 5/10 fails)--> [OPEN]
+      ^                                                            |
+      |                                                   (Cooldown timer, e.g., 30s)
+      |                                                            v
+      +-------(Test calls succeed)------- [HALF-OPEN] <------------+
+                                               |
+                                      (Test call fails) --> Back to [OPEN]
+```
 
 ```mermaid
 stateDiagram-v2
     [*] --> Closed
-    Closed --> Open : "Failures exceed threshold (e.g. 5/10)"
-    Open --> HalfOpen : "Cooldown elapsed (e.g. 30s)"
-    HalfOpen --> Closed : "Test requests succeed"
-    HalfOpen --> Open : "Test requests fail"
+    Closed --> Open : "Failure threshold exceeded (e.g. 5/10 fail)"
+    Open --> HalfOpen : "Cooldown timer elapsed (e.g. 30s)"
+    HalfOpen --> Closed : "Probe test calls succeed"
+    HalfOpen --> Open : "Probe test call fails"
 ```
+
+1. **Closed (Normal Operation):** Requests flow freely to the downstream service while the breaker tracks error rates/timeouts. Once failures cross a threshold (e.g., `5` failures out of `10` requests, or `>50%` error rate), it trips to **Open**.
+2. **Open (Fail Fast):** Immediately rejects incoming calls with an error or fallback response **without** making any network call to the unhealthy service for a cooldown period (e.g., `30s`), protecting caller thread pools and giving the downstream service breathing room to recover.
+3. **Half-Open (Recovery Probe):** After `30s`, allows a limited number of **test requests** through. If they succeed, resets to **Closed**; if any test fails, trips immediately back to **Open**.
+
+### Fallback *(Graceful Degradation)* & Tools
+- **Fallbacks:** Return degraded but useful responses instead of a blank error screen—e.g., **Netflix** falls back from *Personalized Recommendations* to cached *Popular Movies*; an e-commerce page hides *Product Reviews* while keeping *Add to Cart* functional.
+- **Tools:** **Resilience4j** (Java/Spring Boot), **Polly** (.NET), **Istio / Envoy** (service mesh), and **Netflix Hystrix** *(legacy)*.
+- **Mantra:** *"Fail fast, recover gracefully."*
 
 ---
 
 ## 51. Retry Pattern (`08:34:01`)
 
-- **Analogy:** Redialing a busy phone — silently recovers from **transient failures** (brief network glitch, DB blip, restarting node behind LB).
-- **When to Retry vs Do NOT Retry:**
-  - **YES (Retry):** Timeouts, network errors, **`503 Service Unavailable`**, **`429 Too Many Requests`**.
-  - **NO (Never Retry):** **`400 Bad Request`**, **`401 Unauthorized`**, **`403 Forbidden`**, **`404 Not Found`** (retrying a wrong password 50x never makes it right).
-- **Retry Storm:** `10,000` failed requests immediately retrying `3x` = `30,000` requests crushing a struggling server.
-- **5 Golden Rules:** (1) Cap **Max Retries** (`3–5`), (2) Wait via **Exponential Backoff + Jitter**, (3) Set **Per-Attempt Timeouts**, (4) Pair with **Circuit Breaker**, (5) Retry only **idempotent** operations (or attach idempotency keys) and obey **`Retry-After`**.
+### Definition & Analogy
+- Automatically re-attempting a failed network or service call to silently recover from temporary hiccups—like **redialing a busy phone line** until the call connects.
+
+### When to Retry vs. Never Retry
+
+| Retry? | HTTP Status / Failure Type | Why |
+| :--- | :--- | :--- |
+| **YES (Retry)** | Network timeouts, connection resets, `503 Service Unavailable`, `502 Bad Gateway`, `504 Gateway Timeout`, `429 Too Many Requests` | **Transient failures** caused by brief network blips, node restarts behind a Load Balancer, or temporary rate limits that often succeed moments later. |
+| **NO (Never Retry)** | `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `422 Unprocessable Entity` | **Permanent client/logic errors**—retrying an invalid payload or wrong password 50 times will never succeed and only wastes compute. |
+
+### The Retry Storm Hazard & 5 Golden Rules
+- **Retry Storm:** If `10,000` concurrent requests fail because a server is overloaded and every client immediately retries `3x`, the server gets slammed with **`30,000` requests**—turning a minor slowdown into a total outage.
+- **5 Golden Rules for Safe Retries:**
+  1. **Cap Max Retries:** Limit retries strictly (typically **3–5 attempts**); never retry infinitely.
+  2. **Use Exponential Backoff + Jitter:** Space out attempts gradually with randomness so recovering servers aren't hammered.
+  3. **Enforce Per-Attempt & Overall Timeouts:** Set tight timeouts per retry so a single request doesn't hang for minutes.
+  4. **Pair with a Circuit Breaker:** Stop retrying altogether once the Circuit Breaker opens.
+  5. **Retry Only Idempotent Operations (and Obey `Retry-After`):** Ensure retries cannot duplicate side effects (via idempotency keys), and respect server `Retry-After` headers on `429`/`503` responses.
 
 ---
 
 ## 52. Exponential Backoff (`08:39:09`)
 
-- **Real-World Example:** Gmail *"Reconnecting in 5s -> 10s -> 30s"*. Fixed short delays crush recovering servers; fixed long delays frustrate users on 100ms blips.
-- **Formula & Cap:** `Wait Time = Base Delay * 2^attempt` (`1s -> 2s -> 4s -> 8s -> 16s...`). Always use **Capped / Truncated Exponential Backoff** (cap e.g., `30–60s` + max retries so doubling never hits 17 minutes, per Google Cloud docs).
-- **Thundering Herd Fix — Full Jitter (AWS Engineering Standard):** Randomize wait times (`sleep = random(0, min(cap, base * 2^attempt))`, e.g., `0.7s, 1.3s, 0.9s`) so `10,000` clients don't strike in synchronized waves.
-- **Rule:** Obey server `Retry-After` header if sent. *"Try fast, back off slowly, stay slightly random."*
+### Why Exponential Backoff?
+- **Real-World Example:** Gmail's offline banner (*"Reconnecting in 5s -> 10s -> 30s"*). Fixed short delays (every `100ms`) crush recovering servers, while fixed long delays (`30s` on first try) frustrate users when a glitch lasted only `100ms`.
+
+### Formula, Cap & Full Jitter *(AWS / Google Cloud Standards)*
+- **Base Formula:**
+
+$$\text{Wait Time} = \text{Base Delay} \times 2^{\text{attempt}} \quad (1\text{s} \rightarrow 2\text{s} \rightarrow 4\text{s} \rightarrow 8\text{s} \rightarrow 16\text{s}\dots)$$
+
+- **Capped / Truncated Backoff:** Always enforce a **maximum ceiling (`cap`, e.g., `30s` or `60s`)** alongside a max retry count so exponential doubling never balloons into a 17-minute wait (Google Cloud standard).
+- **Preventing Synchronized Waves — Full Jitter (AWS Standard):** Even with backoff, if `10,000` clients fail at `12:00:00`, they will all sleep `1s` and strike together at `12:00:01`, then all sleep `2s` at `12:00:03`. Add randomness:
+
+$$\text{sleep} = \text{random}\Big(0,\; \min(\text{cap},\; \text{base} \times 2^{\text{attempt}})\Big)$$
+
+  *(Spreads wake-ups randomly across the interval, e.g., `0.7s`, `1.3s`, `0.9s`, flattening spikes into a smooth trickle.)*
+- **Golden Rule:** Always honor the server's **`Retry-After`** header if returned.
+- **Mantra:** *"Try fast, back off slowly, stay slightly random."*
+
+```mermaid
+flowchart TD
+    Req["Send Request (with Idempotency-Key & Timeout)"] --> CB{"Circuit Breaker Open?"}
+    CB -->|"Yes"| FB["Fail Fast / Return Fallback"]
+    CB -->|"No"| Call["Call Downstream Service"]
+    Call -->|"2xx Success"| OK["Return Success"]
+    Call -->|"4xx Permanent (400/401/403/404)"| Fail["Abort Immediately (Do Not Retry)"]
+    Call -->|"Transient (502/503/504/429/Timeout)"| Max{"Attempts < Max (3-5)?"}
+    Max -->|"No"| Trip["Record Failure (May Trip Breaker) -> Error"]
+    Max -->|"Yes"| RA{"Retry-After Header?"}
+    RA -->|"Yes"| WaitRA["Sleep Retry-After Seconds"] --> Req
+    RA -->|"No"| WaitExp["Sleep random(0, min(cap, base * 2^attempt))"] --> Req
+```
 
 ---
 
 ## 53. Idempotency (`08:43:59`)
 
-- **Flipkart "Pay Now" Problem:** Tapping 3 times on flaky internet charges `₹2,000` 3 times!
-- **Analogies:** **Idempotent = Elevator Call Button** (1 or 10 presses = 1 elevator); **Non-Idempotent = TV Volume Up** (10 presses = +10 volume).
-- **HTTP Methods:** **`GET`**, **`PUT`** (`name=Rahul` 10x stays `Rahul`), **`DELETE`** (Order #101 stays deleted) are **Idempotent**. **`POST`** is **Non-Idempotent** (3 `POST`s create 3 payments/orders).
-- **Idempotency Key (Stripe Pattern):**
-  1. Client generates a fresh UUID (`Idempotency-Key: abcd-123`) per payment attempt and reuses it across retries (never reuse keys across different orders!).
-  2. Server checks DB: unseen -> acquire **DB Unique Constraint / Lock** (stops same-millisecond race double-charges!), charge once, save `key + result` with **TTL expiry**; seen -> skip charging and return saved result.
+### Definition & Real-World Problem
+- An operation is **idempotent** if executing it **once** or **multiple times** with the exact same parameters produces the **exact same system state and outcome**.
+- **Flipkart "Pay Now" Problem:** On flaky mobile internet, a user taps **"Pay ₹2,000"** three times because the spinner hangs—without idempotency, the backend processes three separate charges and debits **₹6,000**!
+
+### Everyday Analogies & HTTP Method Semantics
+- **Idempotent Analogy:** **Elevator Call Button**—pressing it `1` time or `10` times summons **one** elevator to your floor.
+- **Non-Idempotent Analogy:** **TV Remote Volume Up**—pressing it `10` times increases volume by **`+10`**.
+
+| HTTP Method | Idempotent? | Why |
+| :--- | :--- | :--- |
+| **`GET`** | **Yes** | Read-only; fetching a resource 10 times leaves server state unchanged. |
+| **`PUT`** | **Yes** | Full replacement (`SET name = 'Rahul'`); running 10 times leaves `name = 'Rahul'`. |
+| **`DELETE`** | **Yes** | Deleting `Order #101` once removes it; subsequent deletes leave `Order #101` deleted (`404`/`204`). |
+| **`POST`** | **No** | Creates a new resource each time—3 `POST /payments` calls create **3 distinct charges**. |
+
+### How Production APIs Make `POST` Idempotent *(Stripe Idempotency-Key Pattern)*
+1. **Client Generates a Unique Key:** Before submitting a payment or order, the client generates a fresh UUID (e.g., `Idempotency-Key: abcd-123`) and sends it in the HTTP header. On network drops, the client **reuses the exact same `Idempotency-Key`** on all retries *(generating a brand-new key only for a genuinely new order)*.
+2. **Atomic Lock / DB Unique Constraint Check:** Server checks the idempotency store (Redis or a DB table with a **`UNIQUE` constraint** on `idempotency_key`):
+   - **Unseen Key:** Atomically inserts/locks the key (preventing **same-millisecond race double-charges** when two taps arrive simultaneously), charges the card **once**, stores `(idempotency_key -> response_payload)` with a **TTL** (e.g., 24 hours), and returns `200 OK`.
+   - **Already Seen Key:** Skips charging completely and immediately returns the **saved original response**.
 
 ```mermaid
 flowchart TD
-    CL["Client POST /pay (Idempotency-Key: abcd-123)"] --> SRV["Payment Server"]
-    SRV --> CHK{"Key Seen Before?"}
-    CHK -->|"No"| LOCK["DB Unique Constraint / Lock"] --> PAY["Charge Once + Store Result (with TTL)"] --> R1["Return Result"]
-    CHK -->|"Yes (Retry / Double-Click)"| R2["Skip Payment -> Return Stored Result"]
+    CL["Client Generates UUID (Idempotency-Key: abcd-123)"] -->|"Tap 1 / Retry 2 / Retry 3"| SRV["Payment Server"]
+    SRV --> CHK{"Key Seen in Redis / DB?"}
+    CHK -->|"No (First Request)"| LOCK["Acquire DB UNIQUE Constraint / Lock"]
+    LOCK --> PAY["Charge Card Once"]
+    PAY --> SAVE["Save (key -> response) with 24h TTL"] --> R1["Return 200 OK"]
+    CHK -->|"Yes (Duplicate / Retry)"| R2["Skip Payment Gateway -> Return Saved Response"]
 ```
-
 ---
 
 # Module 8: Search Engines, AI/Vector Systems & Observability
